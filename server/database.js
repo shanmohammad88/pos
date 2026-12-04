@@ -134,6 +134,15 @@ db.exec(`
 
 db.prepare("INSERT OR IGNORE INTO schema_migrations (version) VALUES (1)").run();
 
+const saveDefaultSetting = db.prepare(`
+  INSERT OR IGNORE INTO app_settings (setting_key, setting_value, updated_at)
+  VALUES (?, ?, ?)
+`);
+const settingsNow = Date.now();
+saveDefaultSetting.run("currency_code", "KWD", settingsNow);
+saveDefaultSetting.run("currency_locale", "en-KW", settingsNow);
+saveDefaultSetting.run("currency_decimal_places", "3", settingsNow);
+
 export const databaseInfo = {
   path: databasePath,
   journalMode: db.pragma("journal_mode", { simple: true }),
