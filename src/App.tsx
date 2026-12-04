@@ -25,7 +25,7 @@ const pageDescriptions: Record<Exclude<Page, "Dashboard">, string> = {
 
 type Product = { id: number; name: string; barcode: string; price: number; purchasePrice: number; stock: number; category: string };
 type CartItem = Product & { quantity: number };
-type CompletedSale = { receiptNumber: string; date: string; items: CartItem[]; subtotal: number; discount: number; tax: number; total: number; paymentMethod: string; amountReceived: number; change: number };
+type CompletedSale = { receiptNumber: string; date: string; createdAt: number; items: CartItem[]; subtotal: number; discount: number; tax: number; total: number; paymentMethod: string; amountReceived: number; change: number };
 type StockMovement = { id: number; productId: number; productName: string; action: string; change: number; previousStock: number; newStock: number; reason: string; date: string };
 
 const sampleProducts: Product[] = [
@@ -41,7 +41,7 @@ function formatCurrency(amount: number) {
   return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(amount);
 }
 
-function BillingPage({ products, onCompleteSale }: { products: Product[]; onCompleteSale: (items: CartItem[], receiptNumber: string) => boolean }) {
+function BillingPage({ products, onCompleteSale }: { products: Product[]; onCompleteSale: (sale: CompletedSale) => boolean }) {
   const [search, setSearch] = useState("");
   const [cart, setCart] = useState<CartItem[]>([]);
   const [message, setMessage] = useState("");
@@ -169,19 +169,20 @@ function BillingPage({ products, onCompleteSale }: { products: Product[]; onComp
                 setMessage("Cash received is less than the amount due.");
                 return;
               }
-              const receiptNumber = "POS-" + Date.now();
-              if (!onCompleteSale(cart, receiptNumber)) {
+              const createdAt = Date.now();
+              const sale: CompletedSale = { receiptNumber: "POS-" + createdAt, date: new Date(createdAt).toLocaleString("en-IN"), createdAt, items: cart.map((item) => ({ ...item })), subtotal, discount, tax, total, paymentMethod, amountReceived, change: changeDue };
+              if (!onCompleteSale(sale)) {
                 setMessage("Stock changed while this bill was open. Review the cart and try again.");
                 return;
               }
-              setCompletedSale({ receiptNumber, date: new Date().toLocaleString("en-IN"), items: cart.map((item) => ({ ...item })), subtotal, discount, tax, total, paymentMethod, amountReceived, change: changeDue });
+              setCompletedSale(sale);
               setCart([]);
               setAmountReceivedInput("");
               setDiscountInput("0");
               setTaxRateInput("0");
               setMessage("");
             }}>Complete sale <span>→</span></button>
-            <p className="payment-note">Completing a sale deducts the sold quantities from inventory. Sales history is the next development stage.</p>
+            <p className="payment-note">Completed bills are saved in this browser and can be reviewed in Sales History.</p>
           </div>
           {completedSale && (
             <div className="receipt-overlay" role="dialog" aria-modal="true" aria-labelledby="receipt-title">
@@ -417,6 +418,71 @@ function BarcodeLabelsPage({ products }: { products: Product[] }) {
   );
 }
 
+function SalesHistoryPage({ sales }: { sales: CompletedSale[] }) {
+  const [search, setSearch] = useState("");
+  const [selectedSale, setSelectedSale] = useState<CompletedSale | null>(null);
+  const filteredSales = sales.filter((sale) =>
+    sale.receiptNumber.toLowerCase().includes(search.trim().toLowerCase()) ||
+    sale.paymentMethod.toLowerCase().includes(search.trim().toLowerCase()) ||
+    sale.items.some((item) => item.name.toLowerCase().includes(search.trim().toLowerCase()))
+  );
+
+  return (
+    <div className="sales-history-page">
+      <div className="page-heading">
+        <div><p className="eyebrow">TRANSACTION RECORDS</p><h1>Sales history</h1><p className="page-subtitle">Find completed bills and reprint customer receipts.</p></div>
+        <span className="date-chip">{sales.length} saved bills</span>
+      </div>
+      <section className="content-card sales-history-card">
+        <div className="card-heading"><div><h2>Completed sales</h2><p>Newest transactions appear first.</p></div></div>
+        <input className="catalogue-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search receipt number, product or payment..." aria-label="Search sales history" />
+        <div className="catalogue-table-wrap">
+          <table className="catalogue-table sales-table">
+            <thead><tr><th>RECEIPT</th><th>DATE</th><th>ITEMS</th><th>PAYMENT</th><th>TOTAL</th><th>ACTION</th></tr></thead>
+            <tbody>
+              {filteredSales.map((sale) => (
+                <tr key={sale.receiptNumber}>
+                  <td><strong>{sale.receiptNumber}</strong></td>
+                  <td>{sale.date}</td>
+                  <td>{sale.items.reduce((count, item) => count + item.quantity, 0)}</td>
+                  <td>{sale.paymentMethod}</td>
+                  <td><strong>{formatCurrency(sale.total)}</strong></td>
+                  <td><div className="table-actions"><button type="button" onClick={() => setSelectedSale(sale)}>View / Print</button></div></td>
+                </tr>
+              ))}
+              {filteredSales.length === 0 && <tr><td className="catalogue-empty" colSpan={6}>{sales.length === 0 ? "No completed sales yet. Complete a bill in Billing and it will appear here." : "No sales match your search."}</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      {selectedSale && (
+        <div className="receipt-overlay" role="dialog" aria-modal="true" aria-labelledby="history-receipt-title">
+          <div className="receipt-dialog">
+            <div className="receipt-actions"><strong id="history-receipt-title">Saved sale</strong><button onClick={() => setSelectedSale(null)} aria-label="Close receipt">×</button></div>
+            <div className="receipt-paper">
+              <h2>MY STORE</h2><p>SALES RECEIPT</p>
+              <div className="receipt-rule" />
+              <div className="receipt-meta"><span>Receipt</span><strong>{selectedSale.receiptNumber}</strong></div>
+              <div className="receipt-meta"><span>Date</span><strong>{selectedSale.date}</strong></div>
+              <div className="receipt-rule" />
+              {selectedSale.items.map((item) => <div className="receipt-line" key={item.id}><span>{item.name} × {item.quantity}</span><strong>{formatCurrency(item.price * item.quantity)}</strong></div>)}
+              <div className="receipt-rule" />
+              <div className="receipt-line"><span>Subtotal</span><strong>{formatCurrency(selectedSale.subtotal)}</strong></div>
+              <div className="receipt-line"><span>Discount</span><strong>-{formatCurrency(selectedSale.discount)}</strong></div>
+              <div className="receipt-line"><span>Tax</span><strong>{formatCurrency(selectedSale.tax)}</strong></div>
+              <div className="receipt-line receipt-grand-total"><span>TOTAL</span><strong>{formatCurrency(selectedSale.total)}</strong></div>
+              <div className="receipt-line"><span>Payment</span><strong>{selectedSale.paymentMethod}</strong></div>
+              {selectedSale.paymentMethod === "Cash" && <><div className="receipt-line"><span>Cash received</span><strong>{formatCurrency(selectedSale.amountReceived)}</strong></div><div className="receipt-line"><span>Change</span><strong>{formatCurrency(selectedSale.change)}</strong></div></>}
+              <div className="receipt-rule" /><p className="receipt-thanks">Thank you for shopping!</p>
+            </div>
+            <div className="receipt-footer-actions"><button className="secondary-action" onClick={() => setSelectedSale(null)}>Close</button><button className="checkout-button" onClick={() => window.print()}>Print receipt</button></div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function App() {
   const [activePage, setActivePage] = useState<Page>("Dashboard");
   const [products, setProducts] = useState<Product[]>(() => {
@@ -428,6 +494,16 @@ function App() {
       }
     } catch { /* Use the demo catalogue if saved data cannot be read. */ }
     return sampleProducts;
+  });
+  const [sales, setSales] = useState<CompletedSale[]>(() => {
+    try {
+      const saved = localStorage.getItem("retail-pos-sales-v1");
+      if (saved) {
+        const parsed = JSON.parse(saved) as CompletedSale[];
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch { /* Start with an empty sales history if saved data cannot be read. */ }
+    return [];
   });
   const [stockMovements, setStockMovements] = useState<StockMovement[]>(() => {
     try {
@@ -447,6 +523,10 @@ function App() {
     try { localStorage.setItem("retail-pos-movements-v1", JSON.stringify(stockMovements)); }
     catch { /* The current session still works if browser storage is unavailable. */ }
   }, [stockMovements]);
+  useEffect(() => {
+    try { localStorage.setItem("retail-pos-sales-v1", JSON.stringify(sales)); }
+    catch { /* The current session still works if browser storage is unavailable. */ }
+  }, [sales]);
   function saveProduct(product: Product) {
     setProducts((current) => current.some((item) => item.id === product.id)
       ? current.map((item) => item.id === product.id ? product : item)
@@ -469,7 +549,8 @@ function App() {
     }, ...current]);
     return true;
   }
-  function completeSale(items: CartItem[], receiptNumber: string): boolean {
+  function completeSale(sale: CompletedSale): boolean {
+    const items = sale.items;
     for (const item of items) {
       const currentProduct = products.find((product) => product.id === item.id);
       if (!currentProduct || currentProduct.stock < item.quantity) return false;
@@ -486,6 +567,7 @@ function App() {
       })),
       ...current
     ]);
+    setSales((current) => [sale, ...current]);
     return true;
   }
 
@@ -547,6 +629,8 @@ function App() {
             <InventoryPage products={products} movements={stockMovements} onApply={applyStockMovement} />
           ) : activePage === "Barcode Labels" ? (
             <BarcodeLabelsPage products={products} />
+          ) : activePage === "Sales History" ? (
+            <SalesHistoryPage sales={sales} />
           ) : activePage === "Dashboard" ? (
             <>
               <div className="page-heading">
@@ -556,8 +640,8 @@ function App() {
 
               <div className="metric-grid">
                 {[
-                  { label: "Today's sales", value: "—", note: "Available after billing is connected", icon: "↗" },
-                  { label: "Transactions", value: "—", note: "No sales data yet", icon: "▤" },
+                  { label: "Today's sales", value: formatCurrency(sales.filter((sale) => new Date(sale.createdAt).toDateString() === new Date().toDateString()).reduce((sum, sale) => sum + sale.total, 0)), note: "Completed sales today", icon: "↗" },
+                  { label: "Transactions", value: String(sales.filter((sale) => new Date(sale.createdAt).toDateString() === new Date().toDateString()).length), note: "Completed bills today", icon: "▤" },
                   { label: "Products", value: String(products.length), note: "Products in catalogue", icon: "▧" },
                   { label: "Low stock items", value: String(products.filter((product) => product.stock <= 5).length), note: "At or below 5 units", icon: "!" },
                 ].map((metric) => (
