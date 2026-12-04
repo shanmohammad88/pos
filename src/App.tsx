@@ -24,6 +24,7 @@ const pageDescriptions: Record<Exclude<Page, "Dashboard">, string> = {
 
 type Product = { id: number; name: string; barcode: string; price: number; stock: number; category: string };
 type CartItem = Product & { quantity: number };
+type CompletedSale = { receiptNumber: string; date: string; items: CartItem[]; subtotal: number; discount: number; tax: number; total: number; paymentMethod: string; amountReceived: number; change: number };
 
 const sampleProducts: Product[] = [
   { id: 1, name: "Everyday Rice 5 kg", barcode: "8901000000011", price: 320, stock: 18, category: "Groceries" },
@@ -42,6 +43,11 @@ function BillingPage() {
   const [search, setSearch] = useState("");
   const [cart, setCart] = useState<CartItem[]>([]);
   const [message, setMessage] = useState("");
+  const [discountInput, setDiscountInput] = useState("0");
+  const [taxRateInput, setTaxRateInput] = useState("0");
+  const [paymentMethod, setPaymentMethod] = useState("Cash");
+  const [amountReceivedInput, setAmountReceivedInput] = useState("");
+  const [completedSale, setCompletedSale] = useState<CompletedSale | null>(null);
 
   const filteredProducts = sampleProducts.filter((product) =>
     product.name.toLowerCase().includes(search.trim().toLowerCase()) ||
@@ -72,6 +78,12 @@ function BillingPage() {
 
   const subtotal = cart.reduce((total, item) => total + item.price * item.quantity, 0);
   const itemCount = cart.reduce((total, item) => total + item.quantity, 0);
+  const discount = Math.min(subtotal, Math.max(0, Number(discountInput) || 0));
+  const taxRate = Math.min(100, Math.max(0, Number(taxRateInput) || 0));
+  const tax = (subtotal - discount) * taxRate / 100;
+  const total = subtotal - discount + tax;
+  const amountReceived = paymentMethod === "Cash" ? Math.max(0, Number(amountReceivedInput) || 0) : total;
+  const changeDue = Math.max(0, amountReceived - total);
 
   function handleSearchSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -136,11 +148,53 @@ function BillingPage() {
           )}
           <div className="bill-summary">
             <div><span>Subtotal</span><strong>{formatCurrency(subtotal)}</strong></div>
-            <div><span>Discount</span><span>Not applied</span></div>
-            <div className="bill-total"><span>Total</span><strong>{formatCurrency(subtotal)}</strong></div>
-            <button className="checkout-button" disabled={cart.length === 0} onClick={() => setMessage("Cart is ready. Payment processing will be added in the next billing stage.")}>Continue to payment <span>→</span></button>
-            <p className="payment-note">Payment and receipt printing will be added in the next stage.</p>
+            <label className="billing-field"><span>Discount (₹)</span><input type="number" min="0" max={subtotal} step="0.01" value={discountInput} onChange={(event) => setDiscountInput(event.target.value)} disabled={cart.length === 0} /></label>
+            <label className="billing-field"><span>Tax (%)</span><input type="number" min="0" max="100" step="0.01" value={taxRateInput} onChange={(event) => setTaxRateInput(event.target.value)} disabled={cart.length === 0} /></label>
+            <div><span>Tax amount</span><strong>{formatCurrency(tax)}</strong></div>
+            <div className="bill-total"><span>Amount due</span><strong>{formatCurrency(total)}</strong></div>
+            <div className="payment-fields">
+              <label className="billing-field"><span>Payment method</span><select value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value)}><option>Cash</option><option>Card</option><option>UPI</option></select></label>
+              {paymentMethod === "Cash" && <label className="billing-field"><span>Cash received (₹)</span><input type="number" min="0" step="0.01" value={amountReceivedInput} onChange={(event) => setAmountReceivedInput(event.target.value)} placeholder="Enter amount received" disabled={cart.length === 0} /></label>}
+            </div>
+            {paymentMethod === "Cash" && <div className="change-row"><span>Change to return</span><strong>{formatCurrency(changeDue)}</strong></div>}
+            <button className="checkout-button" disabled={cart.length === 0} onClick={() => {
+              if (paymentMethod === "Cash" && amountReceived < total) {
+                setMessage("Cash received is less than the amount due.");
+                return;
+              }
+              setCompletedSale({ receiptNumber: "POS-" + Date.now(), date: new Date().toLocaleString("en-IN"), items: cart.map((item) => ({ ...item })), subtotal, discount, tax, total, paymentMethod, amountReceived, change: changeDue });
+              setCart([]);
+              setAmountReceivedInput("");
+              setDiscountInput("0");
+              setTaxRateInput("0");
+              setMessage("");
+            }}>Complete sale <span>→</span></button>
+            <p className="payment-note">This demo creates a printable receipt. Sales are not yet saved permanently.</p>
           </div>
+          {completedSale && (
+            <div className="receipt-overlay" role="dialog" aria-modal="true" aria-labelledby="receipt-title">
+              <div className="receipt-dialog">
+                <div className="receipt-actions"><strong id="receipt-title">Sale completed</strong><button onClick={() => setCompletedSale(null)} aria-label="Close receipt">×</button></div>
+                <div className="receipt-paper">
+                  <h2>MY STORE</h2><p>SALES RECEIPT</p>
+                  <div className="receipt-rule" />
+                  <div className="receipt-meta"><span>Receipt</span><strong>{completedSale.receiptNumber}</strong></div>
+                  <div className="receipt-meta"><span>Date</span><strong>{completedSale.date}</strong></div>
+                  <div className="receipt-rule" />
+                  {completedSale.items.map((item) => <div className="receipt-line" key={item.id}><span>{item.name} × {item.quantity}</span><strong>{formatCurrency(item.price * item.quantity)}</strong></div>)}
+                  <div className="receipt-rule" />
+                  <div className="receipt-line"><span>Subtotal</span><strong>{formatCurrency(completedSale.subtotal)}</strong></div>
+                  <div className="receipt-line"><span>Discount</span><strong>-{formatCurrency(completedSale.discount)}</strong></div>
+                  <div className="receipt-line"><span>Tax</span><strong>{formatCurrency(completedSale.tax)}</strong></div>
+                  <div className="receipt-line receipt-grand-total"><span>TOTAL</span><strong>{formatCurrency(completedSale.total)}</strong></div>
+                  <div className="receipt-line"><span>Payment</span><strong>{completedSale.paymentMethod}</strong></div>
+                  {completedSale.paymentMethod === "Cash" && <><div className="receipt-line"><span>Cash received</span><strong>{formatCurrency(completedSale.amountReceived)}</strong></div><div className="receipt-line"><span>Change</span><strong>{formatCurrency(completedSale.change)}</strong></div></>}
+                  <div className="receipt-rule" /><p className="receipt-thanks">Thank you for shopping!</p>
+                </div>
+                <div className="receipt-footer-actions"><button className="secondary-action" onClick={() => setCompletedSale(null)}>New sale</button><button className="checkout-button" onClick={() => window.print()}>Print receipt</button></div>
+              </div>
+            </div>
+          )}
         </section>
       </div>
     </div>
