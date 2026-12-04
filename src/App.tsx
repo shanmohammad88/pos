@@ -59,13 +59,14 @@ function BillingPage({ products }: { products: Product[] }) {
       setMessage("This product is out of stock.");
       return;
     }
+    const existing = cart.find((item) => item.id === product.id);
+    if (existing && existing.quantity >= product.stock) {
+      setMessage("You cannot add more than the available stock.");
+      return;
+    }
     setCart((current) => {
-      const existing = current.find((item) => item.id === product.id);
-      if (existing) {
-        if (existing.quantity >= product.stock) {
-          setMessage("You cannot add more than the available stock.");
-          return current;
-        }
+      const currentItem = current.find((item) => item.id === product.id);
+      if (currentItem) {
         return current.map((item) => item.id === product.id ? { ...item, quantity: item.quantity + 1 } : item);
       }
       return [...current, { ...product, quantity: 1 }];
