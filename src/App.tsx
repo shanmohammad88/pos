@@ -38,14 +38,6 @@ type ReturnedItem = { productId: number; productName: string; quantity: number; 
 type ReturnRecord = { returnNumber: string; originalReceipt: string; date: string; createdAt: number; items: ReturnedItem[]; refundTotal: number; refundMethod: string; reason: string };
 type ExpenseRecord = { id: number; date: string; createdAt: number; category: string; description: string; amount: number; paymentMethod: string };
 
-const sampleProducts: Product[] = [
-  { id: 1, name: "Everyday Rice 5 kg", barcode: "8901000000011", price: 320, purchasePrice: 285, stock: 18, category: "Groceries" },
-  { id: 2, name: "Sunflower Oil 1 L", barcode: "8901000000028", price: 145, purchasePrice: 128, stock: 24, category: "Groceries" },
-  { id: 3, name: "Bathing Soap 100 g", barcode: "8901000000035", price: 38, purchasePrice: 30, stock: 42, category: "Personal Care" },
-  { id: 4, name: "Tea 250 g", barcode: "8901000000042", price: 115, purchasePrice: 98, stock: 12, category: "Groceries" },
-  { id: 5, name: "Toothpaste 150 g", barcode: "8901000000059", price: 92, purchasePrice: 78, stock: 16, category: "Personal Care" },
-  { id: 6, name: "Bottled Water 1 L", barcode: "8901000000066", price: 20, purchasePrice: 12, stock: 30, category: "Beverages" },
-];
 
 const SHOP_CURRENCY = "KWD";
 const SHOP_LOCALE = "en-KW";
@@ -799,7 +791,7 @@ function ExpensesReportsPage({ sales, returns, expenses, onSaveExpense, onDelete
         <article className="metric-card"><div className="metric-top"><span>Net sales (before tax)</span><span className="metric-icon">↗</span></div><strong className="metric-value">{formatCurrency(netRevenue)}</strong><p>Sales less refunds and sales tax</p></article>
         <article className="metric-card"><div className="metric-top"><span>Cost of goods sold</span><span className="metric-icon">▤</span></div><strong className="metric-value">{formatCurrency(netCogs)}</strong><p>Product cost less returned stock cost</p></article>
         <article className="metric-card"><div className="metric-top"><span>Gross profit</span><span className="metric-icon">◈</span></div><strong className="metric-value">{hasMissingCost ? "Incomplete" : formatCurrency(grossProfit)}</strong><p>Net sales less cost of goods sold</p></article>
-        <article className="metric-card"><div className="metric-top"><span>Net profit</span><span className="metric-icon">₹</span></div><strong className="metric-value">{hasMissingCost ? "Incomplete" : formatCurrency(netProfit)}</strong><p>Gross profit less operating expenses</p></article>
+        <article className="metric-card"><div className="metric-top"><span>Net profit</span><span className="metric-icon">د.ك</span></div><strong className="metric-value">{hasMissingCost ? "Incomplete" : formatCurrency(netProfit)}</strong><p>Gross profit less operating expenses</p></article>
       </div>
       {hasMissingCost && <p className="report-warning" role="status">Some sales in this period do not contain a saved purchase price. Profit is marked incomplete until those historical costs are corrected; sales and expense totals are still shown.</p>}
       <div className="report-breakdown-grid">
@@ -858,7 +850,7 @@ function App() {
         if (Array.isArray(parsed)) return parsed.map((product) => ({ ...product, purchasePrice: Number(product.purchasePrice ?? 0) }));
       }
     } catch { /* Use the demo catalogue if saved data cannot be read. */ }
-    return sampleProducts;
+    return [];
   });
   const [customers, setCustomers] = useState<Customer[]>(() => {
     try {
