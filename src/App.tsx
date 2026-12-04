@@ -21,6 +21,132 @@ const pageDescriptions: Record<Exclude<Page, "Dashboard">, string> = {
   Settings: "Configure your store details, currency, tax rules, receipt layout, and data backups.",
 };
 
+
+type Product = { id: number; name: string; barcode: string; price: number; stock: number; category: string };
+type CartItem = Product & { quantity: number };
+
+const sampleProducts: Product[] = [
+  { id: 1, name: "Everyday Rice 5 kg", barcode: "8901000000011", price: 320, stock: 18, category: "Groceries" },
+  { id: 2, name: "Sunflower Oil 1 L", barcode: "8901000000028", price: 145, stock: 24, category: "Groceries" },
+  { id: 3, name: "Bathing Soap 100 g", barcode: "8901000000035", price: 38, stock: 42, category: "Personal Care" },
+  { id: 4, name: "Tea 250 g", barcode: "8901000000042", price: 115, stock: 12, category: "Groceries" },
+  { id: 5, name: "Toothpaste 150 g", barcode: "8901000000059", price: 92, stock: 16, category: "Personal Care" },
+  { id: 6, name: "Bottled Water 1 L", barcode: "8901000000066", price: 20, stock: 30, category: "Beverages" },
+];
+
+function formatCurrency(amount: number) {
+  return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(amount);
+}
+
+function BillingPage() {
+  const [search, setSearch] = useState("");
+  const [cart, setCart] = useState<CartItem[]>([]);
+  const [message, setMessage] = useState("");
+
+  const filteredProducts = sampleProducts.filter((product) =>
+    product.name.toLowerCase().includes(search.trim().toLowerCase()) ||
+    product.barcode.includes(search.trim())
+  );
+
+  function addProduct(product: Product) {
+    setCart((current) => {
+      const existing = current.find((item) => item.id === product.id);
+      if (existing) {
+        if (existing.quantity >= product.stock) {
+          setMessage("You cannot add more than the available sample stock.");
+          return current;
+        }
+        return current.map((item) => item.id === product.id ? { ...item, quantity: item.quantity + 1 } : item);
+      }
+      return [...current, { ...product, quantity: 1 }];
+    });
+    setMessage(product.name + " added to cart.");
+    setSearch("");
+  }
+
+  function changeQuantity(productId: number, change: number) {
+    setCart((current) => current
+      .map((item) => item.id === productId ? { ...item, quantity: item.quantity + change } : item)
+      .filter((item) => item.quantity > 0 && item.quantity <= item.stock));
+  }
+
+  const subtotal = cart.reduce((total, item) => total + item.price * item.quantity, 0);
+  const itemCount = cart.reduce((total, item) => total + item.quantity, 0);
+
+  function handleSearchSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const exactBarcode = sampleProducts.find((product) => product.barcode === search.trim());
+    if (exactBarcode) {
+      addProduct(exactBarcode);
+    } else if (filteredProducts.length === 1) {
+      addProduct(filteredProducts[0]);
+    } else if (filteredProducts.length === 0) {
+      setMessage("No matching product found. Check the name or barcode.");
+    }
+  }
+
+  return (
+    <div className="billing-page">
+      <div className="billing-heading">
+        <div><p className="eyebrow">CHECKOUT WORKSPACE</p><h1>New sale</h1><p className="page-subtitle">Search for a product or scan its barcode to add it to the bill.</p></div>
+        <span className="sample-badge">Sample products</span>
+      </div>
+
+      <div className="billing-layout">
+        <section className="content-card product-picker">
+          <div className="billing-section-heading"><div><h2>Add products</h2><p>Search by product name or barcode number.</p></div><span className="result-count">{filteredProducts.length} products</span></div>
+          <form className="product-search" onSubmit={handleSearchSubmit}>
+            <span aria-hidden="true">⌕</span>
+            <input autoFocus value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Scan barcode or search products..." aria-label="Search products by name or barcode" />
+            <button type="submit">Add</button>
+          </form>
+          {message && <p className="billing-message" role="status">{message}</p>}
+          <div className="product-results">
+            {filteredProducts.map((product) => (
+              <button className="product-result" key={product.id} onClick={() => addProduct(product)}>
+                <span className="product-placeholder" aria-hidden="true">▦</span>
+                <span className="product-result-copy"><strong>{product.name}</strong><small>{product.barcode} · {product.stock} in sample stock</small></span>
+                <span className="product-result-price">{formatCurrency(product.price)}</span>
+                <span className="add-product-mark" aria-hidden="true">＋</span>
+              </button>
+            ))}
+            {filteredProducts.length === 0 && <div className="empty-search"><strong>No products found</strong><span>Try another product name or barcode.</span></div>}
+          </div>
+        </section>
+
+        <section className="content-card cart-panel">
+          <div className="billing-section-heading"><div><h2>Current bill</h2><p>{itemCount} item{itemCount === 1 ? "" : "s"} in cart</p></div><button className="clear-cart" onClick={() => { setCart([]); setMessage("Cart cleared."); }}>Clear</button></div>
+          {cart.length === 0 ? (
+            <div className="empty-cart"><span className="empty-cart-icon">▤</span><strong>Your cart is empty</strong><span>Search or scan a product to start a sale.</span></div>
+          ) : (
+            <div className="cart-items">
+              {cart.map((item) => (
+                <div className="cart-item" key={item.id}>
+                  <div className="cart-item-main"><strong>{item.name}</strong><small>{formatCurrency(item.price)} each</small></div>
+                  <div className="quantity-control">
+                    <button aria-label={"Decrease " + item.name + " quantity"} onClick={() => changeQuantity(item.id, -1)}>−</button>
+                    <span>{item.quantity}</span>
+                    <button aria-label={"Increase " + item.name + " quantity"} onClick={() => changeQuantity(item.id, 1)} disabled={item.quantity >= item.stock}>＋</button>
+                  </div>
+                  <strong className="cart-line-total">{formatCurrency(item.price * item.quantity)}</strong>
+                  <button className="remove-item" aria-label={"Remove " + item.name} onClick={() => setCart((current) => current.filter((entry) => entry.id !== item.id))}>×</button>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="bill-summary">
+            <div><span>Subtotal</span><strong>{formatCurrency(subtotal)}</strong></div>
+            <div><span>Discount</span><span>Not applied</span></div>
+            <div className="bill-total"><span>Total</span><strong>{formatCurrency(subtotal)}</strong></div>
+            <button className="checkout-button" disabled={cart.length === 0} onClick={() => setMessage("Cart is ready. Payment processing will be added in the next billing stage.")}>Continue to payment <span>→</span></button>
+            <p className="payment-note">Payment and receipt printing will be added in the next stage.</p>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}
+
 function App() {
   const [activePage, setActivePage] = useState<Page>("Dashboard");
 
@@ -74,7 +200,9 @@ function App() {
         </header>
 
         <section className="page-content">
-          {activePage === "Dashboard" ? (
+          {activePage === "Billing" ? (
+            <BillingPage />
+          ) : activePage === "Dashboard" ? (
             <>
               <div className="page-heading">
                 <div><p className="eyebrow">OVERVIEW</p><h1>Dashboard</h1><p className="page-subtitle">Welcome back. Here is your store workspace.</p></div>
