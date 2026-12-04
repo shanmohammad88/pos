@@ -359,3 +359,49 @@ h1 { margin-bottom: 7px; font-family: Manrope, sans-serif; font-size: 27px; font
 @media (max-width: 1100px) { .report-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } .expense-management-layout { grid-template-columns: 1fr; } }
 @media (max-width: 800px) { .report-breakdown-grid { grid-template-columns: 1fr; } }
 @media (max-width: 600px) { .report-filter-card, .report-breakdown-card, .expense-form-card, .expense-list-card { padding: 15px; } .report-date-fields { grid-template-columns: 1fr 1fr; } .report-metrics { gap: 9px; } .report-filter-heading { align-items: flex-start; } }
+
+
+/* Touch-friendly controls for the POS billing screen */
+.billing-page .product-search { height: 56px; gap: 12px; padding-right: 7px; }
+.billing-page .product-search input { font-size: 14px; }
+.billing-page .product-search button { min-width: 76px; height: 44px; padding: 0 18px; border-radius: 7px; font-size: 13px; }
+.billing-page .product-result { min-height: 68px; gap: 13px; padding: 13px 7px; }
+.billing-page .product-placeholder { width: 44px; height: 44px; font-size: 20px; }
+.billing-page .product-result-copy strong { font-size: 13px; }
+.billing-page .product-result-copy small { font-size: 11px; }
+.billing-page .product-result-price { font-size: 13px; }
+.billing-page .add-product-mark { font-size: 22px; }
+.billing-page .clear-cart { min-height: 40px; padding: 0 13px; font-size: 12px; }
+.billing-page .cart-item { gap: 11px; padding: 15px 0; }
+.billing-page .cart-item-main strong { font-size: 12px; }
+.billing-page .cart-item-main small { font-size: 10px; }
+.billing-page .quantity-control { gap: 9px; }
+.billing-page .quantity-control button { width: 38px; height: 38px; border-radius: 7px; font-size: 20px; }
+.billing-page .quantity-control span { min-width: 18px; font-size: 13px; font-weight: 700; }
+.billing-page .cart-line-total { font-size: 12px; }
+.billing-page .remove-item { width: 36px; height: 36px; border-radius: 6px; font-size: 22px; }
+.billing-page .bill-summary { gap: 14px; }
+.billing-page .bill-summary > div { font-size: 12px; }
+.billing-page .bill-summary > div strong { font-size: 13px; }
+.billing-page .bill-summary .bill-total { font-size: 15px; }
+.billing-page .bill-summary .bill-total strong { font-size: 23px; }
+.billing-page .billing-field { font-size: 12px; }
+.billing-page .billing-field input,
+.billing-page .billing-field select { height: 44px; padding: 0 11px; border-radius: 7px; font-size: 13px; }
+.billing-page .checkout-button { width: 100%; min-height: 58px; height: auto; padding: 0 19px; border-radius: 9px; font-size: 16px; }
+.billing-page .payment-note { font-size: 10px; line-height: 1.5; }
+.billing-page .change-row { min-height: 44px; padding: 10px 12px; font-size: 12px; }
+.billing-page .change-row strong { font-size: 14px; }
+@media (max-width: 700px) {
+  .billing-page .product-search { height: 54px; }
+  .billing-page .product-result { min-height: 72px; }
+  .billing-page .quantity-control button { width: 42px; height: 42px; }
+  .billing-page .billing-field { grid-template-columns: minmax(0, 1fr) minmax(110px, 145px); }
+}
+@media (max-width: 430px) {
+  .billing-page .cart-item { grid-template-columns: minmax(0, 1fr) auto 36px; }
+  .billing-page .cart-line-total { grid-column: 1; font-size: 12px; }
+  .billing-page .remove-item { grid-column: 3; grid-row: 1 / span 2; }
+  .billing-page .quantity-control { grid-column: 2; grid-row: 1 / span 2; }
+  .billing-page .quantity-control button { width: 38px; height: 38px; }
+}
