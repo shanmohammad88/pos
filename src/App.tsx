@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef, type FormEvent } from "react";
 import JsBarcode from "jsbarcode";
 
-type Page = "Dashboard" | "Billing" | "Products" | "Inventory" | "Customers" | "Barcode Labels" | "Sales History" | "Returns & Refunds" | "Settings";
+type Page = "Dashboard" | "Billing" | "Products" | "Inventory" | "Customers" | "Barcode Labels" | "Sales History" | "Returns & Refunds" | "Expenses & Profit Reports" | "Settings";
 
 const navigation: { label: Page; icon: string; group: string }[] = [
   { label: "Dashboard", icon: "▦", group: "WORKSPACE" },
@@ -12,6 +12,7 @@ const navigation: { label: Page; icon: string; group: string }[] = [
   { label: "Barcode Labels", icon: "▥", group: "TOOLS" },
   { label: "Sales History", icon: "◷", group: "TOOLS" },
   { label: "Returns & Refunds", icon: "↶", group: "TOOLS" },
+  { label: "Expenses & Profit Reports", icon: "₹", group: "TOOLS" },
   { label: "Settings", icon: "⚙", group: "SYSTEM" },
 ];
 
@@ -23,6 +24,7 @@ const pageDescriptions: Record<Exclude<Page, "Dashboard">, string> = {
   "Barcode Labels": "Choose a label size, arrange barcode details, and prepare sheets for your label printer.",
   "Sales History": "Review completed sales, payment methods, refunds, and printable receipts.",
   "Returns & Refunds": "Process full or partial item returns, issue refunds, and restore returned stock.",
+  "Expenses & Profit Reports": "Record operating expenses and review revenue, cost of goods sold, gross profit, and net profit.",
   Settings: "Configure your store details, currency, tax rules, receipt layout, and data backups.",
 };
 
@@ -34,6 +36,7 @@ type CompletedSale = { receiptNumber: string; date: string; createdAt: number; i
 type StockMovement = { id: number; productId: number; productName: string; action: string; change: number; previousStock: number; newStock: number; reason: string; date: string };
 type ReturnedItem = { productId: number; productName: string; quantity: number; unitRefund: number; amount: number };
 type ReturnRecord = { returnNumber: string; originalReceipt: string; date: string; createdAt: number; items: ReturnedItem[]; refundTotal: number; refundMethod: string; reason: string };
+type ExpenseRecord = { id: number; date: string; createdAt: number; category: string; description: string; amount: number; paymentMethod: string };
 
 const sampleProducts: Product[] = [
   { id: 1, name: "Everyday Rice 5 kg", barcode: "8901000000011", price: 320, purchasePrice: 285, stock: 18, category: "Groceries" },
@@ -672,6 +675,166 @@ function CustomersPage({ customers, sales, onSave, onDelete }: { customers: Cust
   );
 }
 
+
+function ExpensesReportsPage({ sales, returns, expenses, onSaveExpense, onDeleteExpense }: {
+  sales: CompletedSale[];
+  returns: ReturnRecord[];
+  expenses: ExpenseRecord[];
+  onSaveExpense: (expense: ExpenseRecord) => void;
+  onDeleteExpense: (id: number) => void;
+}) {
+  const today = new Date();
+  const todayString = String(today.getFullYear()) + "-" + String(today.getMonth() + 1).padStart(2, "0") + "-" + String(today.getDate()).padStart(2, "0");
+  const monthStart = String(today.getFullYear()) + "-" + String(today.getMonth() + 1).padStart(2, "0") + "-01";
+  const emptyForm = { date: todayString, category: "Rent", description: "", amount: "", paymentMethod: "Cash" };
+  const [form, setForm] = useState(emptyForm);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [startDate, setStartDate] = useState(monthStart);
+  const [endDate, setEndDate] = useState(todayString);
+  const [expenseSearch, setExpenseSearch] = useState("");
+
+  const validRange = Boolean(startDate && endDate && startDate <= endDate);
+  const rangeStart = validRange ? new Date(startDate + "T00:00:00").getTime() : 0;
+  const rangeEnd = validRange ? new Date(endDate + "T23:59:59.999").getTime() : 0;
+  const rangeSales = validRange ? sales.filter((sale) => sale.createdAt >= rangeStart && sale.createdAt <= rangeEnd) : [];
+  const rangeReturns = validRange ? returns.filter((record) => record.createdAt >= rangeStart && record.createdAt <= rangeEnd) : [];
+  const rangeExpenses = validRange ? expenses.filter((expense) => {
+    const expenseTime = new Date(expense.date + "T12:00:00").getTime();
+    return expenseTime >= rangeStart && expenseTime <= rangeEnd;
+  }) : [];
+  const grossBillSales = rangeSales.reduce((sum, sale) => sum + sale.total, 0);
+  const refundTotal = rangeReturns.reduce((sum, record) => sum + record.refundTotal, 0);
+  const taxCollected = rangeSales.reduce((sum, sale) => sum + sale.tax, 0);
+  const returnedTax = rangeReturns.reduce((sum, record) => {
+    const originalSale = sales.find((sale) => sale.receiptNumber === record.originalReceipt);
+    if (!originalSale || originalSale.total <= 0) return sum;
+    return sum + record.refundTotal * (originalSale.tax / originalSale.total);
+  }, 0);
+  const netRevenue = grossBillSales - refundTotal - (taxCollected - returnedTax);
+  const soldCost = rangeSales.reduce((sum, sale) => sum + sale.items.reduce((itemSum, item) => itemSum + item.purchasePrice * item.quantity, 0), 0);
+  const returnedCost = rangeReturns.reduce((sum, record) => {
+    const sale = sales.find((item) => item.receiptNumber === record.originalReceipt);
+    if (!sale) return sum;
+    return sum + record.items.reduce((itemSum, returned) => {
+      const soldItem = sale.items.find((item) => item.id === returned.productId);
+      return itemSum + (soldItem && Number.isFinite(soldItem.purchasePrice) ? soldItem.purchasePrice * returned.quantity : 0);
+    }, 0);
+  }, 0);
+  const hasMissingCost = rangeSales.some((sale) => sale.items.some((item) => !Number.isFinite(item.purchasePrice) || item.purchasePrice < 0));
+  const netCogs = soldCost - returnedCost;
+  const totalExpenses = rangeExpenses.reduce((sum, expense) => sum + expense.amount, 0);
+  const grossProfit = netRevenue - netCogs;
+  const netProfit = grossProfit - totalExpenses;
+  const filteredExpenses = rangeExpenses.filter((expense) =>
+    expense.category.toLowerCase().includes(expenseSearch.trim().toLowerCase()) ||
+    expense.description.toLowerCase().includes(expenseSearch.trim().toLowerCase())
+  );
+
+  function submitExpense(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const amount = Number(form.amount);
+    if (!form.date || !form.category.trim() || !form.description.trim()) {
+      setError("Enter the date, category and description.");
+      setMessage("");
+      return;
+    }
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setError("Enter an expense amount greater than zero.");
+      setMessage("");
+      return;
+    }
+    const expense: ExpenseRecord = {
+      id: editingId ?? Date.now(),
+      date: form.date,
+      createdAt: editingId ? (expenses.find((item) => item.id === editingId)?.createdAt ?? Date.now()) : Date.now(),
+      category: form.category,
+      description: form.description.trim(),
+      amount,
+      paymentMethod: form.paymentMethod
+    };
+    onSaveExpense(expense);
+    setForm(emptyForm);
+    setEditingId(null);
+    setError("");
+    setMessage(editingId ? "Expense updated." : "Expense recorded.");
+  }
+
+  function editExpense(expense: ExpenseRecord) {
+    setEditingId(expense.id);
+    setForm({ date: expense.date, category: expense.category, description: expense.description, amount: String(expense.amount), paymentMethod: expense.paymentMethod });
+    setError("");
+    setMessage("");
+  }
+
+  return (
+    <div className="expenses-reports-page">
+      <div className="page-heading">
+        <div><p className="eyebrow">FINANCIAL CONTROL</p><h1>Expenses & Profit Reports</h1><p className="page-subtitle">Track shop operating costs and understand how much the store actually earns.</p></div>
+        <span className="date-chip">{expenses.length} expenses recorded</span>
+      </div>
+      <section className="content-card report-filter-card">
+        <div className="report-filter-heading"><div><h2>Report period</h2><p>All figures below use this date range.</p></div><button type="button" className="secondary-action report-this-month" onClick={() => { setStartDate(monthStart); setEndDate(todayString); }}>This month</button></div>
+        <div className="report-date-fields">
+          <label>From<input type="date" value={startDate} max={endDate || undefined} onChange={(event) => setStartDate(event.target.value)} /></label>
+          <label>To<input type="date" value={endDate} min={startDate || undefined} onChange={(event) => setEndDate(event.target.value)} /></label>
+        </div>
+        {!validRange && <p className="form-error">Choose a valid date range. The start date must not be after the end date.</p>}
+      </section>
+      <div className="report-metrics">
+        <article className="metric-card"><div className="metric-top"><span>Net sales (before tax)</span><span className="metric-icon">↗</span></div><strong className="metric-value">{formatCurrency(netRevenue)}</strong><p>Sales less refunds and sales tax</p></article>
+        <article className="metric-card"><div className="metric-top"><span>Cost of goods sold</span><span className="metric-icon">▤</span></div><strong className="metric-value">{formatCurrency(netCogs)}</strong><p>Product cost less returned stock cost</p></article>
+        <article className="metric-card"><div className="metric-top"><span>Gross profit</span><span className="metric-icon">◈</span></div><strong className="metric-value">{hasMissingCost ? "Incomplete" : formatCurrency(grossProfit)}</strong><p>Net sales less cost of goods sold</p></article>
+        <article className="metric-card"><div className="metric-top"><span>Net profit</span><span className="metric-icon">₹</span></div><strong className="metric-value">{hasMissingCost ? "Incomplete" : formatCurrency(netProfit)}</strong><p>Gross profit less operating expenses</p></article>
+      </div>
+      {hasMissingCost && <p className="report-warning" role="status">Some sales in this period do not contain a saved purchase price. Profit is marked incomplete until those historical costs are corrected; sales and expense totals are still shown.</p>}
+      <div className="report-breakdown-grid">
+        <section className="content-card report-breakdown-card">
+          <div className="card-heading"><div><h2>Sales breakdown</h2><p>Sales, returns and tax for the selected period.</p></div></div>
+          <div className="report-breakdown-row"><span>Completed sales</span><strong>{formatCurrency(grossBillSales)}</strong></div>
+          <div className="report-breakdown-row"><span>Refunds issued</span><strong className="report-negative">−{formatCurrency(refundTotal)}</strong></div>
+          <div className="report-breakdown-row"><span>Net sales including tax</span><strong>{formatCurrency(grossBillSales - refundTotal)}</strong></div>
+          <div className="report-breakdown-row"><span>Net sales tax collected</span><strong>{formatCurrency(taxCollected - returnedTax)}</strong></div>
+          <div className="report-breakdown-row report-breakdown-total"><span>Net sales before tax</span><strong>{formatCurrency(netRevenue)}</strong></div>
+        </section>
+        <section className="content-card report-breakdown-card">
+          <div className="card-heading"><div><h2>Profit calculation</h2><p>Operating expenses are deducted after gross profit.</p></div></div>
+          <div className="report-breakdown-row"><span>Net sales before tax</span><strong>{formatCurrency(netRevenue)}</strong></div>
+          <div className="report-breakdown-row"><span>Net cost of goods sold</span><strong>−{formatCurrency(netCogs)}</strong></div>
+          <div className="report-breakdown-row report-breakdown-total"><span>Gross profit</span><strong>{hasMissingCost ? "Incomplete" : formatCurrency(grossProfit)}</strong></div>
+          <div className="report-breakdown-row"><span>Operating expenses</span><strong>−{formatCurrency(totalExpenses)}</strong></div>
+          <div className="report-breakdown-row report-breakdown-total"><span>Net profit</span><strong>{hasMissingCost ? "Incomplete" : formatCurrency(netProfit)}</strong></div>
+        </section>
+      </div>
+      <div className="expense-management-layout">
+        <section className="content-card expense-form-card">
+          <div className="card-heading"><div><h2>{editingId ? "Edit expense" : "Add expense"}</h2><p>Record shop running costs.</p></div></div>
+          <form className="catalogue-form" onSubmit={submitExpense}>
+            <label>Date<input type="date" value={form.date} onChange={(event) => setForm((current) => ({ ...current, date: event.target.value }))} /></label>
+            <label>Category<select value={form.category} onChange={(event) => setForm((current) => ({ ...current, category: event.target.value }))}><option>Rent</option><option>Electricity</option><option>Salaries</option><option>Transport</option><option>Repairs & Maintenance</option><option>Internet & Phone</option><option>Packaging</option><option>Bank Charges</option><option>Marketing</option><option>Other</option></select></label>
+            <label>Description<input value={form.description} onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))} placeholder="e.g. December shop rent" maxLength={120} /></label>
+            <label>Amount (₹)<input type="number" min="0.01" step="0.01" value={form.amount} onChange={(event) => setForm((current) => ({ ...current, amount: event.target.value }))} placeholder="Enter amount" /></label>
+            <label>Payment method<select value={form.paymentMethod} onChange={(event) => setForm((current) => ({ ...current, paymentMethod: event.target.value }))}><option>Cash</option><option>UPI</option><option>Card</option><option>Bank transfer</option></select></label>
+            {error && <p className="form-error" role="alert">{error}</p>}
+            {message && <p className="form-success" role="status">{message}</p>}
+            <div className="form-actions"><button className="checkout-button" type="submit">{editingId ? "Save changes" : "Record expense"}</button>{editingId && <button className="secondary-action" type="button" onClick={() => { setEditingId(null); setForm(emptyForm); setError(""); }}>Cancel</button>}</div>
+          </form>
+        </section>
+        <section className="content-card expense-list-card">
+          <div className="card-heading"><div><h2>Expense history</h2><p>{rangeExpenses.length} expenses in selected period.</p></div></div>
+          <input className="catalogue-search" value={expenseSearch} onChange={(event) => setExpenseSearch(event.target.value)} placeholder="Search category or description..." aria-label="Search expenses" />
+          <div className="catalogue-table-wrap"><table className="catalogue-table expense-table"><thead><tr><th>DATE</th><th>EXPENSE</th><th>AMOUNT</th><th>METHOD</th><th>ACTIONS</th></tr></thead><tbody>
+            {filteredExpenses.map((expense) => <tr key={expense.id}><td>{expense.date}</td><td><strong>{expense.category}</strong><small>{expense.description}</small></td><td><strong>{formatCurrency(expense.amount)}</strong></td><td>{expense.paymentMethod}</td><td><div className="table-actions"><button type="button" onClick={() => editExpense(expense)}>Edit</button><button type="button" className="delete-product" onClick={() => { if (window.confirm("Delete this expense record?")) { onDeleteExpense(expense.id); if (editingId === expense.id) { setEditingId(null); setForm(emptyForm); } } }}>Delete</button></div></td></tr>)}
+            {filteredExpenses.length === 0 && <tr><td className="catalogue-empty" colSpan={5}>No expenses found for this period.</td></tr>}
+          </tbody></table></div>
+        </section>
+      </div>
+    </div>
+  );
+}
+
+
 function App() {
   const [activePage, setActivePage] = useState<Page>("Dashboard");
   const [products, setProducts] = useState<Product[]>(() => {
@@ -714,6 +877,16 @@ function App() {
     } catch { /* Start with an empty return history if saved data cannot be read. */ }
     return [];
   });
+  const [expenses, setExpenses] = useState<ExpenseRecord[]>(() => {
+    try {
+      const saved = localStorage.getItem("retail-pos-expenses-v1");
+      if (saved) {
+        const parsed = JSON.parse(saved) as ExpenseRecord[];
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch { /* Start with an empty expense list if saved data cannot be read. */ }
+    return [];
+  });
   const [stockMovements, setStockMovements] = useState<StockMovement[]>(() => {
     try {
       const saved = localStorage.getItem("retail-pos-movements-v1");
@@ -744,6 +917,10 @@ function App() {
     try { localStorage.setItem("retail-pos-returns-v1", JSON.stringify(returns)); }
     catch { /* The current session still works if browser storage is unavailable. */ }
   }, [returns]);
+  useEffect(() => {
+    try { localStorage.setItem("retail-pos-expenses-v1", JSON.stringify(expenses)); }
+    catch { /* The current session still works if browser storage is unavailable. */ }
+  }, [expenses]);
   function saveProduct(product: Product) {
     setProducts((current) => current.some((item) => item.id === product.id)
       ? current.map((item) => item.id === product.id ? product : item)
@@ -751,6 +928,14 @@ function App() {
   }
   function deleteProduct(id: number) {
     setProducts((current) => current.filter((product) => product.id !== id));
+  }
+  function saveExpense(expense: ExpenseRecord) {
+    setExpenses((current) => current.some((item) => item.id === expense.id)
+      ? current.map((item) => item.id === expense.id ? expense : item)
+      : [expense, ...current]);
+  }
+  function deleteExpense(id: number) {
+    setExpenses((current) => current.filter((expense) => expense.id !== id));
   }
   function saveCustomer(customer: Customer) {
     setCustomers((current) => current.some((item) => item.id === customer.id)
@@ -882,6 +1067,8 @@ function App() {
             <SalesHistoryPage sales={sales} />
           ) : activePage === "Returns & Refunds" ? (
             <ReturnsPage sales={sales} returns={returns} onProcess={processReturn} />
+          ) : activePage === "Expenses & Profit Reports" ? (
+            <ExpensesReportsPage sales={sales} returns={returns} expenses={expenses} onSaveExpense={saveExpense} onDeleteExpense={deleteExpense} />
           ) : activePage === "Dashboard" ? (
             <>
               <div className="page-heading">
