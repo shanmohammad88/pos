@@ -61,6 +61,7 @@ function BillingPage({ products, customers, onCompleteSale }: { products: Produc
   const [amountReceivedInput, setAmountReceivedInput] = useState("");
   const [completedSale, setCompletedSale] = useState<CompletedSale | null>(null);
   const [customerIdInput, setCustomerIdInput] = useState("");
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   const filteredProducts = products.filter((product) =>
     product.name.toLowerCase().includes(search.trim().toLowerCase()) ||
@@ -86,6 +87,8 @@ function BillingPage({ products, customers, onCompleteSale }: { products: Produc
     });
     setMessage(product.name + " added to cart.");
     setSearch("");
+    // Keep the scan field ready for the next USB or Bluetooth scanner input.
+    searchInputRef.current?.focus();
   }
 
   function changeQuantity(productId: number, change: number) {
@@ -127,9 +130,10 @@ function BillingPage({ products, customers, onCompleteSale }: { products: Produc
           <div className="billing-section-heading"><div><h2>Add products</h2><p>Search by product name or barcode number.</p></div><span className="result-count">{filteredProducts.length} products</span></div>
           <form className="product-search" onSubmit={handleSearchSubmit}>
             <span aria-hidden="true">⌕</span>
-            <input autoFocus value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Scan barcode or search products..." aria-label="Search products by name or barcode" />
+            <input ref={searchInputRef} autoFocus value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Scan barcode or search products..." aria-label="Search products by name or barcode" />
             <button type="submit">Add</button>
           </form>
+          <p className="scanner-help">USB or Bluetooth scanner: use HID keyboard mode and set the scan suffix to Enter.</p>
           {message && <p className="billing-message" role="status">{message}</p>}
           <div className="product-results">
             {filteredProducts.map((product) => (
