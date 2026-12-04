@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, useRef, type FormEvent } from "react";\nimport JsBarcode from "jsbarcode";
 
 type Page = "Dashboard" | "Billing" | "Products" | "Inventory" | "Barcode Labels" | "Sales History" | "Settings";
 
@@ -338,6 +338,73 @@ function InventoryPage({ products, movements, onApply }: { products: Product[]; 
           <tbody>{movements.length ? movements.map((movement) => <tr key={movement.id}><td>{movement.date}</td><td><strong>{movement.productName}</strong></td><td>{movement.action}</td><td className={movement.change < 0 ? "stock-change-negative" : "stock-change-positive"}>{movement.change > 0 ? "+" : ""}{movement.change}</td><td>{movement.previousStock}</td><td>{movement.newStock}</td><td>{movement.reason}</td></tr>) : <tr><td colSpan={7} className="catalogue-empty">No stock movements yet. Complete a sale or record a stock update.</td></tr>}</tbody>
         </table></div>
       </section>
+    </div>
+  );
+}
+
+
+function BarcodeGraphic({ value }: { value: string }) {
+  const svgRef = useRef<SVGSVGElement>(null);
+  useEffect(() => {
+    if (!svgRef.current || !value.trim()) return;
+    try {
+      JsBarcode(svgRef.current, value, { format: "CODE128", displayValue: true, font: "Arial", fontSize: 10, textMargin: 1, margin: 0, height: 34, width: 1.35, background: "#ffffff", lineColor: "#111111" });
+    } catch {
+      if (svgRef.current) svgRef.current.innerHTML = "";
+    }
+  }, [value]);
+  return <svg ref={svgRef} className="barcode-graphic" role="img" aria-label={"Barcode " + value} />;
+}
+
+function BarcodeLabelsPage({ products }: { products: Product[] }) {
+  const [search, setSearch] = useState("");
+  const [copies, setCopies] = useState<Record<number, number>>({});
+  const filtered = products.filter((product) => product.name.toLowerCase().includes(search.toLowerCase()) || product.barcode.includes(search.trim()));
+  const selected = products.filter((product) => (copies[product.id] ?? 0) > 0);
+  const totalLabels = selected.reduce((sum, product) => sum + (copies[product.id] ?? 0), 0);
+  const labels = selected.flatMap((product) => Array.from({ length: Math.min(copies[product.id] ?? 0, 500) }, (_, index) => ({ product, key: product.id + "-" + index })));
+
+  return (
+    <div className="barcode-labels-page">
+      <div className="page-heading"><div><p className="eyebrow">PRINTING TOOLS</p><h1>Barcode labels</h1><p className="page-subtitle">Select products and print product stickers on your Zebra label printer.</p></div><span className="date-chip">32 × 25 mm</span></div>
+      <div className="barcode-labels-layout">
+        <section className="content-card barcode-selection-card">
+          <div className="card-heading"><div><h2>Select products</h2><p>Enter how many labels you need for each item.</p></div></div>
+          <input className="catalogue-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search product name or barcode..." aria-label="Search products for barcode labels" />
+          <div className="barcode-product-list">
+            {filtered.map((product) => <div className="barcode-product-row" key={product.id}>
+              <div className="barcode-product-copy"><strong>{product.name}</strong><small>{product.barcode} · {formatCurrency(product.price)}</small></div>
+              <label className="barcode-copy-field"><span>Copies</span><input type="number" min="0" max="500" step="1" value={copies[product.id] ?? 0} onChange={(event) => setCopies((current) => ({ ...current, [product.id]: Math.min(500, Math.max(0, Math.floor(Number(event.target.value) || 0)) ) }))} /></label>
+            </div>)}
+            {filtered.length === 0 && <div className="inventory-empty">No matching products found.</div>}
+          </div>
+          <div className="barcode-print-summary"><span>{selected.length} products · {totalLabels} labels</span><button className="checkout-button" type="button" disabled={totalLabels === 0} onClick={() => window.print()}>Print labels <span>→</span></button></div>
+        </section>
+        <section className="content-card barcode-instructions-card">
+          <div className="card-heading"><div><h2>Printer setup</h2><p>Recommended settings for your Zebra printer.</p></div></div>
+          <div className="printer-setting"><span>Label width</span><strong>32 mm</strong></div>
+          <div className="printer-setting"><span>Label height</span><strong>25 mm</strong></div>
+          <div className="printer-setting"><span>Gap between labels</span><strong>3.18 mm</strong></div>
+          <div className="printer-setting"><span>Barcode type</span><strong>Code 128</strong></div>
+          <div className="printer-help"><strong>Before printing</strong><ol><li>In Zebra driver, create a custom label size of 32 × 25 mm.</li><li>Choose labels with gaps (web sensing).</li><li>Set the print method to match your label roll and ribbon.</li><li>Calibrate the printer after loading this label roll.</li><li>In the print dialog, select the Zebra printer and 100% scale. Disable headers and footers.</li></ol></div>
+          <p className="printer-note">The 3.18 mm gap is the physical space between labels. It is configured in the printer/media setup, not added to the 32 × 25 mm artwork.</p>
+        </section>
+      </div>
+      <section className="content-card barcode-preview-card">
+        <div className="card-heading"><div><h2>Label preview</h2><p>Preview of the selected product sticker.</p></div></div>
+        {selected[0] ? <div className="barcode-preview-stage"><div className="barcode-label">
+          <div className="barcode-label-name">{selected[0].name}</div>
+          <BarcodeGraphic value={selected[0].barcode} />
+          <div className="barcode-label-price">{formatCurrency(selected[0].price)}</div>
+        </div></div> : <div className="inventory-empty">Choose a product and enter at least one copy to preview its label.</div>}
+      </section>
+      <div className="barcode-print-area" aria-hidden="true">
+        {labels.map(({ product, key }) => <div className="barcode-label barcode-print-label" key={key}>
+          <div className="barcode-label-name">{product.name}</div>
+          <BarcodeGraphic value={product.barcode} />
+          <div className="barcode-label-price">{formatCurrency(product.price)}</div>
+        </div>)}
+      </div>
     </div>
   );
 }
