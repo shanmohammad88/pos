@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 
 type Page = "Dashboard" | "Billing" | "Products" | "Inventory" | "Barcode Labels" | "Sales History" | "Settings";
 
@@ -22,24 +22,24 @@ const pageDescriptions: Record<Exclude<Page, "Dashboard">, string> = {
 };
 
 
-type Product = { id: number; name: string; barcode: string; price: number; stock: number; category: string };
+type Product = { id: number; name: string; barcode: string; price: number; purchasePrice: number; stock: number; category: string };
 type CartItem = Product & { quantity: number };
 type CompletedSale = { receiptNumber: string; date: string; items: CartItem[]; subtotal: number; discount: number; tax: number; total: number; paymentMethod: string; amountReceived: number; change: number };
 
 const sampleProducts: Product[] = [
-  { id: 1, name: "Everyday Rice 5 kg", barcode: "8901000000011", price: 320, stock: 18, category: "Groceries" },
-  { id: 2, name: "Sunflower Oil 1 L", barcode: "8901000000028", price: 145, stock: 24, category: "Groceries" },
-  { id: 3, name: "Bathing Soap 100 g", barcode: "8901000000035", price: 38, stock: 42, category: "Personal Care" },
-  { id: 4, name: "Tea 250 g", barcode: "8901000000042", price: 115, stock: 12, category: "Groceries" },
-  { id: 5, name: "Toothpaste 150 g", barcode: "8901000000059", price: 92, stock: 16, category: "Personal Care" },
-  { id: 6, name: "Bottled Water 1 L", barcode: "8901000000066", price: 20, stock: 30, category: "Beverages" },
+  { id: 1, name: "Everyday Rice 5 kg", barcode: "8901000000011", price: 320, purchasePrice: 285, stock: 18, category: "Groceries" },
+  { id: 2, name: "Sunflower Oil 1 L", barcode: "8901000000028", price: 145, purchasePrice: 128, stock: 24, category: "Groceries" },
+  { id: 3, name: "Bathing Soap 100 g", barcode: "8901000000035", price: 38, purchasePrice: 30, stock: 42, category: "Personal Care" },
+  { id: 4, name: "Tea 250 g", barcode: "8901000000042", price: 115, purchasePrice: 98, stock: 12, category: "Groceries" },
+  { id: 5, name: "Toothpaste 150 g", barcode: "8901000000059", price: 92, purchasePrice: 78, stock: 16, category: "Personal Care" },
+  { id: 6, name: "Bottled Water 1 L", barcode: "8901000000066", price: 20, purchasePrice: 12, stock: 30, category: "Beverages" },
 ];
 
 function formatCurrency(amount: number) {
   return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(amount);
 }
 
-function BillingPage() {
+function BillingPage({ products }: { products: Product[] }) {
   const [search, setSearch] = useState("");
   const [cart, setCart] = useState<CartItem[]>([]);
   const [message, setMessage] = useState("");
@@ -49,7 +49,7 @@ function BillingPage() {
   const [amountReceivedInput, setAmountReceivedInput] = useState("");
   const [completedSale, setCompletedSale] = useState<CompletedSale | null>(null);
 
-  const filteredProducts = sampleProducts.filter((product) =>
+  const filteredProducts = products.filter((product) =>
     product.name.toLowerCase().includes(search.trim().toLowerCase()) ||
     product.barcode.includes(search.trim())
   );
@@ -87,7 +87,7 @@ function BillingPage() {
 
   function handleSearchSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const exactBarcode = sampleProducts.find((product) => product.barcode === search.trim());
+    const exactBarcode = products.find((product) => product.barcode === search.trim());
     if (exactBarcode) {
       addProduct(exactBarcode);
     } else if (filteredProducts.length === 1) {
