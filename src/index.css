@@ -405,3 +405,6 @@ h1 { margin-bottom: 7px; font-family: Manrope, sans-serif; font-size: 27px; font
   .billing-page .quantity-control { grid-column: 2; grid-row: 1 / span 2; }
   .billing-page .quantity-control button { width: 38px; height: 38px; }
 }
+
+
+.billing-page .scanner-help { margin: 9px 0 0; color: #7d889a; font-size: 10px; line-height: 1.5; }
