@@ -4,3 +4,9 @@ dist-ssr
 *.local
 .DS_Store
 *.tsbuildinfo
+
+# Local shop database and SQLite temporary files
+data/*.sqlite
+data/*.sqlite-shm
+data/*.sqlite-wal
+data/backups/
