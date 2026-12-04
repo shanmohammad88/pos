@@ -1,4 +1,4 @@
-import { app, BrowserWindow } from "electron";
+import { app, BrowserWindow, dialog } from "electron";
 import path from "node:path";
 import { once } from "node:events";
 
@@ -59,6 +59,10 @@ app.whenReady().then(async () => {
     });
   } catch (error) {
     console.error("Unable to start Shan Retail POS:", error);
+    dialog.showErrorBox(
+      "Shan Retail POS could not start",
+      "The local POS service or database could not be started. Please restart the application. If the problem continues, contact your POS administrator.\n\n" + (error instanceof Error ? error.message : String(error))
+    );
     app.quit();
   }
 });
