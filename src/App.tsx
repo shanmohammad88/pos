@@ -57,9 +57,9 @@ function BillingPage({ products }: { products: Product[] }) {
   function addProduct(product: Product) {
     setCart((current) => {
       const existing = current.find((item) => item.id === product.id);
-      if (existing) {
+      if (product.stock < 1) {\n        setMessage("This product is out of stock.");\n        return current;\n      }\n      if (existing) {
         if (existing.quantity >= product.stock) {
-          setMessage("You cannot add more than the available sample stock.");
+          setMessage("You cannot add more than the available stock.");
           return current;
         }
         return current.map((item) => item.id === product.id ? { ...item, quantity: item.quantity + 1 } : item);
@@ -101,7 +101,7 @@ function BillingPage({ products }: { products: Product[] }) {
     <div className="billing-page">
       <div className="billing-heading">
         <div><p className="eyebrow">CHECKOUT WORKSPACE</p><h1>New sale</h1><p className="page-subtitle">Search for a product or scan its barcode to add it to the bill.</p></div>
-        <span className="sample-badge">Sample products</span>
+        <span className="sample-badge">Live catalogue</span>
       </div>
 
       <div className="billing-layout">
@@ -117,7 +117,7 @@ function BillingPage({ products }: { products: Product[] }) {
             {filteredProducts.map((product) => (
               <button className="product-result" key={product.id} onClick={() => addProduct(product)}>
                 <span className="product-placeholder" aria-hidden="true">▦</span>
-                <span className="product-result-copy"><strong>{product.name}</strong><small>{product.barcode} · {product.stock} in sample stock</small></span>
+                <span className="product-result-copy"><strong>{product.name}</strong><small>{product.barcode} · {product.stock} in stock</small></span>
                 <span className="product-result-price">{formatCurrency(product.price)}</span>
                 <span className="add-product-mark" aria-hidden="true">＋</span>
               </button>
