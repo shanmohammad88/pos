@@ -563,7 +563,7 @@ function App() {
       ...items.map((item) => ({
         id: Date.now() + item.id, productId: item.id, productName: item.name, action: "Sale",
         change: -item.quantity, previousStock: products.find((product) => product.id === item.id)?.stock ?? item.stock, newStock: (products.find((product) => product.id === item.id)?.stock ?? item.stock) - item.quantity,
-        reason: "Receipt " + receiptNumber, date: new Date().toLocaleString("en-IN")
+        reason: "Receipt " + sale.receiptNumber, date: new Date().toLocaleString("en-IN")
       })),
       ...current
     ]);
