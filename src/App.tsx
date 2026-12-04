@@ -227,7 +227,6 @@ function ProductsPage({ products, onSave, onDelete }: { products: Product[]; onS
   const emptyForm = { name: "", barcode: "", category: "General", purchasePrice: "", price: "", stock: "" };
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState<number | null>(null);
-  const [selectedHistoryCustomer, setSelectedHistoryCustomer] = useState<Customer | null>(null);
   const [search, setSearch] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -500,6 +499,7 @@ function CustomersPage({ customers, sales, onSave, onDelete }: { customers: Cust
   const emptyForm = { name: "", phone: "", email: "" };
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [selectedHistoryCustomer, setSelectedHistoryCustomer] = useState<Customer | null>(null);
   const [search, setSearch] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
