@@ -346,7 +346,9 @@ function App() {
         <section className="page-content">
           {activePage === "Billing" ? (
             <BillingPage products={products} />
-          ) : activePage === "Products" ? (\n            <ProductsPage products={products} onSave={saveProduct} onDelete={deleteProduct} />\n          ) : activePage === "Dashboard" ? (
+          ) : activePage === "Products" ? (
+            <ProductsPage products={products} onSave={saveProduct} onDelete={deleteProduct} />
+          ) : activePage === "Dashboard" ? (
             <>
               <div className="page-heading">
                 <div><p className="eyebrow">OVERVIEW</p><h1>Dashboard</h1><p className="page-subtitle">Welcome back. Here is your store workspace.</p></div>
