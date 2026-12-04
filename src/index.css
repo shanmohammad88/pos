@@ -287,3 +287,14 @@ h1 { margin-bottom: 7px; font-family: Manrope, sans-serif; font-size: 27px; font
 .sales-table td:nth-child(5) strong { color: #344054; }
 .sales-history-page .catalogue-search { max-width: 440px; }
 @media (max-width: 700px) { .sales-history-card { padding: 15px; } }
+
+
+/* Customer management */
+.customer-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; margin-bottom: 18px; }
+.customer-management-layout { display: grid; grid-template-columns: minmax(260px, .72fr) minmax(0, 1.5fr); align-items: start; gap: 18px; }
+.customer-form-card, .customer-list-card { min-width: 0; padding: 20px; }
+.customer-table td:first-child { min-width: 150px; }
+.customer-table td:first-child strong { display: block; color: #3c485b; font-size: 10px; }
+.customer-table td:first-child small { display: block; margin-top: 4px; color: #929cad; font-size: 9px; }
+@media (max-width: 1050px) { .customer-management-layout { grid-template-columns: 1fr; } }
+@media (max-width: 700px) { .customer-metrics { gap: 9px; } .customer-form-card, .customer-list-card { padding: 15px; } }
