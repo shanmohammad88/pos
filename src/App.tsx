@@ -274,7 +274,7 @@ function ProductsPage({ products, onSave, onDelete }: { products: Product[]; onS
           <div className="card-heading"><div><h2>{editingId === null ? "Add a product" : "Edit product"}</h2><p>Fields marked with * are required.</p></div></div>
           <form className="catalogue-form" onSubmit={submitProduct}>
             <label>Product name *<input required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="e.g. Basmati Rice 5 kg" /></label>
-            <label>Barcode *<input required value={form.barcode} onChange={(event) => setForm({ ...form, barcode: event.target.value })} placeholder="Scan or enter barcode" /></label>
+            <label>Barcode *<div className="barcode-input-actions"><input required value={form.barcode} onChange={(event) => setForm({ ...form, barcode: event.target.value })} placeholder="Generate or enter barcode" /><button className="secondary-action" type="button" disabled={editingId !== null} onClick={() => { const used = new Set(products.map((product) => product.barcode)); let next = 200000000001; while (used.has(String(next))) next += 1; setForm((current) => ({ ...current, barcode: String(next) })); setError(""); setMessage("Unique internal barcode generated. Save the product, then print its label."); }}>Generate barcode</button></div></label>
             <label>Category *<input required value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })} /></label>
             <div className="catalogue-two-fields">
               <label>Purchase price (KWD)<input required type="number" min="0" step="0.001" value={form.purchasePrice} onChange={(event) => setForm({ ...form, purchasePrice: event.target.value })} /></label>
