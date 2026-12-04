@@ -227,6 +227,7 @@ function ProductsPage({ products, onSave, onDelete }: { products: Product[]; onS
   const emptyForm = { name: "", barcode: "", category: "General", purchasePrice: "", price: "", stock: "" };
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const [selectedHistoryCustomer, setSelectedHistoryCustomer] = useState<Customer | null>(null);
   const [search, setSearch] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -448,19 +449,20 @@ function SalesHistoryPage({ sales }: { sales: CompletedSale[] }) {
         <input className="catalogue-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search receipt number, product or payment..." aria-label="Search sales history" />
         <div className="catalogue-table-wrap">
           <table className="catalogue-table sales-table">
-            <thead><tr><th>RECEIPT</th><th>DATE</th><th>ITEMS</th><th>PAYMENT</th><th>TOTAL</th><th>ACTION</th></tr></thead>
+            <thead><tr><th>RECEIPT</th><th>DATE</th><th>CUSTOMER</th><th>ITEMS</th><th>PAYMENT</th><th>TOTAL</th><th>ACTION</th></tr></thead>
             <tbody>
               {filteredSales.map((sale) => (
                 <tr key={sale.receiptNumber}>
                   <td><strong>{sale.receiptNumber}</strong></td>
                   <td>{sale.date}</td>
+                  <td>{sale.customerName || "Walk-in customer"}</td>
                   <td>{sale.items.reduce((count, item) => count + item.quantity, 0)}</td>
                   <td>{sale.paymentMethod}</td>
                   <td><strong>{formatCurrency(sale.total)}</strong></td>
                   <td><div className="table-actions"><button type="button" onClick={() => setSelectedSale(sale)}>View / Print</button></div></td>
                 </tr>
               ))}
-              {filteredSales.length === 0 && <tr><td className="catalogue-empty" colSpan={6}>{sales.length === 0 ? "No completed sales yet. Complete a bill in Billing and it will appear here." : "No sales match your search."}</td></tr>}
+              {filteredSales.length === 0 && <tr><td className="catalogue-empty" colSpan={7}>{sales.length === 0 ? "No completed sales yet. Complete a bill in Billing and it will appear here." : "No sales match your search."}</td></tr>}
             </tbody>
           </table>
         </div>
@@ -561,7 +563,7 @@ function CustomersPage({ customers, sales, onSave, onDelete }: { customers: Cust
                   return <tr key={customer.id}>
                     <td><strong>{customer.name}</strong><small>{customer.email || "No email added"}</small></td>
                     <td>{customer.phone}</td><td>{customerSales.length}</td><td><strong>{formatCurrency(spent)}</strong></td>
-                    <td><div className="table-actions"><button type="button" onClick={() => editCustomer(customer)}>Edit</button><button type="button" className="delete-product" onClick={() => { if (window.confirm("Delete " + customer.name + "? Their old sales will remain in history.")) { onDelete(customer.id); if (editingId === customer.id) { setEditingId(null); setForm(emptyForm); } } }}>Delete</button></div></td>
+                    <td><div className="table-actions"><button type="button" onClick={() => editCustomer(customer)}>Edit</button><button type="button" onClick={() => setSelectedHistoryCustomer(customer)}>History</button><button type="button" className="delete-product" onClick={() => { if (window.confirm("Delete " + customer.name + "? Their old sales will remain in history.")) { onDelete(customer.id); if (editingId === customer.id) { setEditingId(null); setForm(emptyForm); } } }}>Delete</button></div></td>
                   </tr>;
                 })}
                 {filteredCustomers.length === 0 && <tr><td className="catalogue-empty" colSpan={5}>{customers.length === 0 ? "No customers yet. Add a customer using the form." : "No customers match your search."}</td></tr>}
@@ -570,6 +572,27 @@ function CustomersPage({ customers, sales, onSave, onDelete }: { customers: Cust
           </div>
         </section>
       </div>
+      {selectedHistoryCustomer && (
+        <div className="receipt-overlay" role="dialog" aria-modal="true" aria-labelledby="customer-history-title">
+          <div className="customer-history-dialog">
+            <div className="receipt-actions"><strong id="customer-history-title">Purchase history — {selectedHistoryCustomer.name}</strong><button onClick={() => setSelectedHistoryCustomer(null)} aria-label="Close purchase history">×</button></div>
+            <p className="customer-history-contact">{selectedHistoryCustomer.phone}{selectedHistoryCustomer.email ? " · " + selectedHistoryCustomer.email : ""}</p>
+            <div className="catalogue-table-wrap">
+              <table className="catalogue-table">
+                <thead><tr><th>RECEIPT</th><th>DATE</th><th>ITEMS</th><th>TOTAL</th></tr></thead>
+                <tbody>
+                  {sales.filter((sale) => sale.customerId === selectedHistoryCustomer.id).map((sale) => (
+                    <tr key={sale.receiptNumber}><td><strong>{sale.receiptNumber}</strong></td><td>{sale.date}</td><td>{sale.items.reduce((count, item) => count + item.quantity, 0)}</td><td><strong>{formatCurrency(sale.total)}</strong></td></tr>
+                  ))}
+                  {sales.filter((sale) => sale.customerId === selectedHistoryCustomer.id).length === 0 && <tr><td className="catalogue-empty" colSpan={4}>No purchases recorded for this customer yet.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+            <div className="customer-history-total"><span>Total spent</span><strong>{formatCurrency(sales.filter((sale) => sale.customerId === selectedHistoryCustomer.id).reduce((sum, sale) => sum + sale.total, 0))}</strong></div>
+            <div className="receipt-footer-actions"><button className="secondary-action" onClick={() => setSelectedHistoryCustomer(null)}>Close</button></div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
