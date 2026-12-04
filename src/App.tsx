@@ -1,4 +1,5 @@
-import { useEffect, useState, useRef, type FormEvent } from "react";\nimport JsBarcode from "jsbarcode";
+import { useEffect, useState, useRef, type FormEvent } from "react";
+import JsBarcode from "jsbarcode";
 
 type Page = "Dashboard" | "Billing" | "Products" | "Inventory" | "Barcode Labels" | "Sales History" | "Settings";
 
@@ -24,7 +25,8 @@ const pageDescriptions: Record<Exclude<Page, "Dashboard">, string> = {
 
 type Product = { id: number; name: string; barcode: string; price: number; purchasePrice: number; stock: number; category: string };
 type CartItem = Product & { quantity: number };
-type CompletedSale = { receiptNumber: string; date: string; items: CartItem[]; subtotal: number; discount: number; tax: number; total: number; paymentMethod: string; amountReceived: number; change: number };\ntype StockMovement = { id: number; productId: number; productName: string; action: string; change: number; previousStock: number; newStock: number; reason: string; date: string };
+type CompletedSale = { receiptNumber: string; date: string; items: CartItem[]; subtotal: number; discount: number; tax: number; total: number; paymentMethod: string; amountReceived: number; change: number };
+type StockMovement = { id: number; productId: number; productName: string; action: string; change: number; previousStock: number; newStock: number; reason: string; date: string };
 
 const sampleProducts: Product[] = [
   { id: 1, name: "Everyday Rice 5 kg", barcode: "8901000000011", price: 320, purchasePrice: 285, stock: 18, category: "Groceries" },
@@ -167,7 +169,12 @@ function BillingPage({ products, onCompleteSale }: { products: Product[]; onComp
                 setMessage("Cash received is less than the amount due.");
                 return;
               }
-              const receiptNumber = "POS-" + Date.now();\n              if (!onCompleteSale(cart, receiptNumber)) {\n                setMessage("Stock changed while this bill was open. Review the cart and try again.");\n                return;\n              }\n              setCompletedSale({ receiptNumber, date: new Date().toLocaleString("en-IN"), items: cart.map((item) => ({ ...item })), subtotal, discount, tax, total, paymentMethod, amountReceived, change: changeDue });
+              const receiptNumber = "POS-" + Date.now();
+              if (!onCompleteSale(cart, receiptNumber)) {
+                setMessage("Stock changed while this bill was open. Review the cart and try again.");
+                return;
+              }
+              setCompletedSale({ receiptNumber, date: new Date().toLocaleString("en-IN"), items: cart.map((item) => ({ ...item })), subtotal, discount, tax, total, paymentMethod, amountReceived, change: changeDue });
               setCart([]);
               setAmountReceivedInput("");
               setDiscountInput("0");
@@ -227,7 +234,8 @@ function ProductsPage({ products, onSave, onDelete }: { products: Product[]; onS
     if (!name || !barcode || !form.category.trim()) { setError("Enter a product name, barcode and category."); return; }
     if (!Number.isFinite(purchasePrice) || purchasePrice < 0 || !Number.isFinite(price) || price <= 0 || !Number.isInteger(stock) || stock < 0) { setError("Enter valid prices and a whole-number stock quantity (zero or more)."); return; }
     if (products.some((product) => product.barcode.toLowerCase() === barcode.toLowerCase() && product.id !== editingId)) { setError("This barcode is already assigned to another product."); return; }
-    const existingProduct = products.find((product) => product.id === editingId);\n    onSave({ id: editingId ?? Date.now(), name, barcode, category: form.category.trim(), purchasePrice, price, stock: editingId === null ? stock : existingProduct?.stock ?? stock });
+    const existingProduct = products.find((product) => product.id === editingId);
+    onSave({ id: editingId ?? Date.now(), name, barcode, category: form.category.trim(), purchasePrice, price, stock: editingId === null ? stock : existingProduct?.stock ?? stock });
     setMessage(editingId === null ? "Product added to your catalogue." : "Product changes saved.");
     resetForm();
   }
@@ -537,6 +545,8 @@ function App() {
             <ProductsPage products={products} onSave={saveProduct} onDelete={deleteProduct} />
           ) : activePage === "Inventory" ? (
             <InventoryPage products={products} movements={stockMovements} onApply={applyStockMovement} />
+          ) : activePage === "Barcode Labels" ? (
+            <BarcodeLabelsPage products={products} />
           ) : activePage === "Dashboard" ? (
             <>
               <div className="page-heading">
