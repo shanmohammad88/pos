@@ -190,3 +190,34 @@ h1 { margin-bottom: 7px; font-family: Manrope, sans-serif; font-size: 27px; font
   .receipt-actions, .receipt-footer-actions { display: none !important; }
   .receipt-paper { width: 100%; padding: 0; box-shadow: none; }
 }
+
+
+/* Product catalogue management */
+.product-management-layout { display: grid; grid-template-columns: minmax(280px, .78fr) minmax(0, 1.5fr); align-items: start; gap: 18px; }
+.product-form-card, .catalogue-list-card { min-width: 0; padding: 20px; }
+.catalogue-form { display: grid; gap: 13px; }
+.catalogue-form > label, .catalogue-two-fields > label { display: grid; gap: 6px; color: #596579; font-size: 10px; font-weight: 700; }
+.catalogue-form input, .catalogue-search { width: 100%; min-width: 0; height: 37px; padding: 0 10px; border: 1px solid #e1e6ee; border-radius: 7px; outline: 0; background: #fff; color: #344054; font: inherit; font-size: 11px; font-weight: 400; }
+.catalogue-form input:focus, .catalogue-search:focus { border-color: #7e9bea; box-shadow: 0 0 0 3px rgb(49 93 204 / 9%); }
+.catalogue-two-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.form-actions { display: flex; gap: 9px; }
+.form-actions .checkout-button { justify-content: center; flex: 1; }
+.form-error, .form-success { margin: 0; font-size: 10px; line-height: 1.5; }
+.form-error { color: #bf4141; }
+.form-success { color: #23835c; }
+.catalogue-search { margin-bottom: 12px; }
+.catalogue-table-wrap { width: 100%; overflow-x: auto; }
+.catalogue-table { width: 100%; border-collapse: collapse; text-align: left; white-space: nowrap; }
+.catalogue-table th { padding: 10px 9px; border-bottom: 1px solid #e9edf3; color: #9aa3b1; font-size: 8px; font-weight: 800; letter-spacing: .55px; }
+.catalogue-table td { padding: 12px 9px; border-bottom: 1px solid #f0f2f6; color: #536176; font-size: 10px; }
+.catalogue-table td:first-child { min-width: 155px; white-space: normal; }
+.catalogue-table td:first-child strong, .catalogue-table td:first-child small { display: block; }
+.catalogue-table td:first-child strong { color: #3c485b; font-size: 10px; }
+.catalogue-table td:first-child small { margin-top: 4px; color: #929cad; font-size: 9px; }
+.barcode-cell { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 9px !important; }
+.table-actions { display: flex; gap: 5px; }
+.table-actions button { padding: 5px 7px; border: 1px solid #e1e6ee; border-radius: 5px; background: #fff; color: #315dcc; font-size: 9px; }
+.table-actions .delete-product { color: #bd4b4b; }
+.catalogue-empty { padding: 30px !important; color: #929cad !important; text-align: center; }
+@media (max-width: 1050px) { .product-management-layout { grid-template-columns: 1fr; } }
+@media (max-width: 430px) { .catalogue-two-fields { grid-template-columns: 1fr; } .product-form-card, .catalogue-list-card { padding: 15px; } }
