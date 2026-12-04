@@ -1130,7 +1130,7 @@ function App() {
             </div>
           )}
         </section>
-        <footer className="main-footer"><span>Retail POS <span className="footer-version">v0.1.0</span></span><span>Built for reliable store operations</span></footer>
+        <footer className="main-footer"><span>Shan Tech Solution</span><span>Built for reliable store operations</span></footer>
       </main>
     </div>
   );
