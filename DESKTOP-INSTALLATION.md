@@ -28,7 +28,7 @@ The NSIS installer is written to the `release/` directory. The installer creates
 
 ## Kuwait currency configuration
 
-The initial shop currency is Kuwaiti Dinar (KWD), formatted with three decimal places (1 KWD = 1,000 fils). Product prices, bills, receipts, discounts, returns, expenses and profit reports display KWD. Existing sample catalogue prices were originally demonstration values in INR; review and replace them with the client's actual KWD prices before live trading. Do not automatically reinterpret old localStorage values as KWD without checking them.
+The initial shop currency is Kuwaiti Dinar (KWD), formatted with three decimal places (1 KWD = 1,000 fils). Product prices, bills, receipts, discounts, returns, expenses and profit reports display KWD. New installations start with an empty product catalogue; enter the client's real KWD prices before trading. If migrating data from an older INR-configured browser build, do not simply relabel those amounts as KWD. Review the data and agree on an explicit conversion/migration before importing it.
 
 ## Local data location
 
