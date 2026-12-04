@@ -1,0 +1,148 @@
+:root {
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+    "Segoe UI", sans-serif;
+  color: #172033;
+  background: #f4f6fa;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-optical-sizing: auto;
+  font-weight: 400;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+}
+
+a { color: inherit; text-decoration: none; }
+
+.app-shell {
+  display: flex;
+  min-height: 100vh;
+  flex-direction: column;
+}
+
+.topbar {
+  display: flex;
+  height: 72px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 clamp(20px, 6vw, 88px);
+  border-bottom: 1px solid #e7eaf0;
+  background: #fff;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  font-size: 17px;
+  font-weight: 750;
+  letter-spacing: -0.4px;
+}
+
+.brand-mark {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 10px;
+  background: #2457d6;
+  color: #fff;
+  font-weight: 800;
+}
+
+.environment-label, .footer {
+  color: #778197;
+  font-size: 13px;
+}
+
+.welcome-panel {
+  width: min(720px, calc(100% - 40px));
+  margin: auto;
+  padding: 76px 0 88px;
+}
+
+.eyebrow {
+  margin: 0 0 16px;
+  color: #2457d6;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.7px;
+}
+
+h1 {
+  max-width: 650px;
+  margin: 0;
+  font-size: clamp(36px, 6vw, 58px);
+  line-height: 1.08;
+  letter-spacing: -2.8px;
+}
+
+.intro {
+  max-width: 570px;
+  margin: 20px 0 34px;
+  color: #667085;
+  font-size: 17px;
+  line-height: 1.7;
+}
+
+.status-card {
+  padding: 24px 26px;
+  border: 1px solid #e4e8f0;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 8px 28px rgb(26 42 75 / 5%);
+}
+
+.status-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+}
+
+.status-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #16a36a;
+  box-shadow: 0 0 0 4px #e5f7ef;
+}
+
+.status-card ul {
+  display: grid;
+  gap: 12px;
+  margin: 20px 0 0;
+  padding: 0;
+  color: #667085;
+  font-size: 14px;
+  list-style: none;
+}
+
+.status-card li::before {
+  margin-right: 10px;
+  color: #16a36a;
+  content: "✓";
+  font-weight: 800;
+}
+
+.footer {
+  display: flex;
+  justify-content: space-between;
+  padding: 22px clamp(20px, 6vw, 88px);
+  border-top: 1px solid #e7eaf0;
+  background: #fff;
+}
+
+@media (max-width: 520px) {
+  .environment-label { font-size: 11px; }
+  .welcome-panel { padding: 58px 0; }
+  h1 { letter-spacing: -1.8px; }
+  .status-card { padding: 20px; }
+}
