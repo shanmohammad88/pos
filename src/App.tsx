@@ -713,7 +713,7 @@ function ExpensesReportsPage({ sales, returns, expenses, onSaveExpense, onDelete
     return sum + record.refundTotal * (originalSale.tax / originalSale.total);
   }, 0);
   const netRevenue = grossBillSales - refundTotal - (taxCollected - returnedTax);
-  const soldCost = rangeSales.reduce((sum, sale) => sum + sale.items.reduce((itemSum, item) => itemSum + item.purchasePrice * item.quantity, 0), 0);
+  const soldCost = rangeSales.reduce((sum, sale) => sum + sale.items.reduce((itemSum, item) => itemSum + (Number.isFinite(item.purchasePrice) && item.purchasePrice >= 0 ? item.purchasePrice * item.quantity : 0), 0), 0);
   const returnedCost = rangeReturns.reduce((sum, record) => {
     const sale = sales.find((item) => item.receiptNumber === record.originalReceipt);
     if (!sale) return sum;
