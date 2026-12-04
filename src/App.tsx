@@ -201,8 +201,98 @@ function BillingPage({ products }: { products: Product[] }) {
   );
 }
 
+
+function ProductsPage({ products, onSave, onDelete }: { products: Product[]; onSave: (product: Product) => void; onDelete: (id: number) => void }) {
+  const emptyForm = { name: "", barcode: "", category: "General", purchasePrice: "", price: "", stock: "" };
+  const [form, setForm] = useState(emptyForm);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [search, setSearch] = useState("");
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const filtered = products.filter((product) => product.name.toLowerCase().includes(search.toLowerCase()) || product.barcode.toLowerCase().includes(search.toLowerCase()) || product.category.toLowerCase().includes(search.toLowerCase()));
+
+  function resetForm() { setForm(emptyForm); setEditingId(null); setError(""); }
+  function submitProduct(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const name = form.name.trim();
+    const barcode = form.barcode.trim();
+    const purchasePrice = Number(form.purchasePrice);
+    const price = Number(form.price);
+    const stock = Number(form.stock);
+    if (!name || !barcode || !form.category.trim()) { setError("Enter a product name, barcode and category."); return; }
+    if (!Number.isFinite(purchasePrice) || purchasePrice < 0 || !Number.isFinite(price) || price <= 0 || !Number.isInteger(stock) || stock < 0) { setError("Enter valid prices and a whole-number stock quantity (zero or more)."); return; }
+    if (products.some((product) => product.barcode.toLowerCase() === barcode.toLowerCase() && product.id !== editingId)) { setError("This barcode is already assigned to another product."); return; }
+    onSave({ id: editingId ?? Date.now(), name, barcode, category: form.category.trim(), purchasePrice, price, stock });
+    setMessage(editingId === null ? "Product added to your catalogue." : "Product changes saved.");
+    resetForm();
+  }
+  function startEdit(product: Product) {
+    setEditingId(product.id);
+    setForm({ name: product.name, barcode: product.barcode, category: product.category, purchasePrice: String(product.purchasePrice ?? 0), price: String(product.price), stock: String(product.stock) });
+    setError(""); setMessage("");
+  }
+
+  return (
+    <div className="products-page">
+      <div className="page-heading"><div><p className="eyebrow">PRODUCT CATALOGUE</p><h1>Products</h1><p className="page-subtitle">Create products, maintain prices and assign barcodes for checkout.</p></div><span className="date-chip">{products.length} products</span></div>
+      <div className="product-management-layout">
+        <section className="content-card product-form-card">
+          <div className="card-heading"><div><h2>{editingId === null ? "Add a product" : "Edit product"}</h2><p>Fields marked with * are required.</p></div></div>
+          <form className="catalogue-form" onSubmit={submitProduct}>
+            <label>Product name *<input required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="e.g. Basmati Rice 5 kg" /></label>
+            <label>Barcode *<input required value={form.barcode} onChange={(event) => setForm({ ...form, barcode: event.target.value })} placeholder="Scan or enter barcode" /></label>
+            <label>Category *<input required value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })} /></label>
+            <div className="catalogue-two-fields">
+              <label>Purchase price (₹)<input required type="number" min="0" step="0.01" value={form.purchasePrice} onChange={(event) => setForm({ ...form, purchasePrice: event.target.value })} /></label>
+              <label>Selling price (₹) *<input required type="number" min="0.01" step="0.01" value={form.price} onChange={(event) => setForm({ ...form, price: event.target.value })} /></label>
+            </div>
+            <label>Opening stock (units) *<input required type="number" min="0" step="1" value={form.stock} onChange={(event) => setForm({ ...form, stock: event.target.value })} /></label>
+            {error && <p className="form-error" role="alert">{error}</p>}
+            {message && <p className="form-success" role="status">{message}</p>}
+            <div className="form-actions"><button className="checkout-button" type="submit">{editingId === null ? "Add product" : "Save changes"}</button>{editingId !== null && <button className="secondary-action" type="button" onClick={resetForm}>Cancel</button>}</div>
+          </form>
+        </section>
+        <section className="content-card catalogue-list-card">
+          <div className="card-heading"><div><h2>Product catalogue</h2><p>Products are shared with the Billing screen.</p></div></div>
+          <input className="catalogue-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search name, barcode or category..." aria-label="Search product catalogue" />
+          <div className="catalogue-table-wrap"><table className="catalogue-table">
+            <thead><tr><th>PRODUCT</th><th>BARCODE</th><th>SELLING PRICE</th><th>STOCK</th><th>ACTIONS</th></tr></thead>
+            <tbody>{filtered.map((product) => <tr key={product.id}>
+              <td><strong>{product.name}</strong><small>{product.category} · Cost {formatCurrency(product.purchasePrice ?? 0)}</small></td>
+              <td className="barcode-cell">{product.barcode}</td><td>{formatCurrency(product.price)}</td><td>{product.stock}</td>
+              <td><div className="table-actions"><button type="button" onClick={() => startEdit(product)}>Edit</button><button type="button" className="delete-product" onClick={() => { if (window.confirm("Delete " + product.name + " from the catalogue?")) { onDelete(product.id); if (editingId === product.id) resetForm(); setMessage("Product deleted."); } }}>Delete</button></div></td>
+            </tr>)}{filtered.length === 0 && <tr><td colSpan={5} className="catalogue-empty">No products match your search.</td></tr>}</tbody>
+          </table></div>
+        </section>
+      </div>
+    </div>
+  );
+}
+
 function App() {
   const [activePage, setActivePage] = useState<Page>("Dashboard");
+  const [products, setProducts] = useState<Product[]>(() => {
+    try {
+      const saved = localStorage.getItem("retail-pos-products-v1");
+      if (saved) {
+        const parsed = JSON.parse(saved) as Product[];
+        if (Array.isArray(parsed)) return parsed.map((product) => ({ ...product, purchasePrice: Number(product.purchasePrice ?? 0) }));
+      }
+    } catch { /* Use the demo catalogue if saved data cannot be read. */ }
+    return sampleProducts;
+  });
+  useEffect(() => {
+    try { localStorage.setItem("retail-pos-products-v1", JSON.stringify(products)); }
+    catch { /* The current session still works if browser storage is unavailable. */ }
+  }, [products]);
+  function saveProduct(product: Product) {
+    setProducts((current) => current.some((item) => item.id === product.id)
+      ? current.map((item) => item.id === product.id ? product : item)
+      : [product, ...current]);
+  }
+  function deleteProduct(id: number) {
+    setProducts((current) => current.filter((product) => product.id !== id));
+  }
 
   const groups = [...new Set(navigation.map((item) => item.group))];
 
