@@ -227,7 +227,7 @@ function ProductsPage({ products, onSave, onDelete }: { products: Product[]; onS
     if (!name || !barcode || !form.category.trim()) { setError("Enter a product name, barcode and category."); return; }
     if (!Number.isFinite(purchasePrice) || purchasePrice < 0 || !Number.isFinite(price) || price <= 0 || !Number.isInteger(stock) || stock < 0) { setError("Enter valid prices and a whole-number stock quantity (zero or more)."); return; }
     if (products.some((product) => product.barcode.toLowerCase() === barcode.toLowerCase() && product.id !== editingId)) { setError("This barcode is already assigned to another product."); return; }
-    onSave({ id: editingId ?? Date.now(), name, barcode, category: form.category.trim(), purchasePrice, price, stock });
+    const existingProduct = products.find((product) => product.id === editingId);\n    onSave({ id: editingId ?? Date.now(), name, barcode, category: form.category.trim(), purchasePrice, price, stock: editingId === null ? stock : existingProduct?.stock ?? stock });
     setMessage(editingId === null ? "Product added to your catalogue." : "Product changes saved.");
     resetForm();
   }
@@ -251,7 +251,7 @@ function ProductsPage({ products, onSave, onDelete }: { products: Product[]; onS
               <label>Purchase price (₹)<input required type="number" min="0" step="0.01" value={form.purchasePrice} onChange={(event) => setForm({ ...form, purchasePrice: event.target.value })} /></label>
               <label>Selling price (₹) *<input required type="number" min="0.01" step="0.01" value={form.price} onChange={(event) => setForm({ ...form, price: event.target.value })} /></label>
             </div>
-            <label>Opening stock (units) *<input required type="number" min="0" step="1" value={form.stock} onChange={(event) => setForm({ ...form, stock: event.target.value })} /></label>
+            <label>{editingId === null ? "Opening stock (units) *" : "Current stock (manage this in Inventory)"}<input required type="number" min="0" step="1" value={form.stock} disabled={editingId !== null} onChange={(event) => setForm({ ...form, stock: event.target.value })} /></label>
             {error && <p className="form-error" role="alert">{error}</p>}
             {message && <p className="form-success" role="status">{message}</p>}
             <div className="form-actions"><button className="checkout-button" type="submit">{editingId === null ? "Add product" : "Save changes"}</button>{editingId !== null && <button className="secondary-action" type="button" onClick={resetForm}>Cancel</button>}</div>
@@ -406,7 +406,7 @@ function App() {
     setStockMovements((current) => [
       ...items.map((item) => ({
         id: Date.now() + item.id, productId: item.id, productName: item.name, action: "Sale",
-        change: -item.quantity, previousStock: item.stock, newStock: item.stock - item.quantity,
+        change: -item.quantity, previousStock: products.find((product) => product.id === item.id)?.stock ?? item.stock, newStock: (products.find((product) => product.id === item.id)?.stock ?? item.stock) - item.quantity,
         reason: "Receipt " + receiptNumber, date: new Date().toLocaleString("en-IN")
       })),
       ...current
