@@ -221,3 +221,20 @@ h1 { margin-bottom: 7px; font-family: Manrope, sans-serif; font-size: 27px; font
 .catalogue-empty { padding: 30px !important; color: #929cad !important; text-align: center; }
 @media (max-width: 1050px) { .product-management-layout { grid-template-columns: 1fr; } }
 @media (max-width: 430px) { .catalogue-two-fields { grid-template-columns: 1fr; } .product-form-card, .catalogue-list-card { padding: 15px; } }
+
+
+/* Inventory management */
+.inventory-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 15px; margin-bottom: 18px; }
+.inventory-layout { display: grid; grid-template-columns: minmax(260px, .78fr) minmax(0, 1.4fr); align-items: start; gap: 18px; margin-bottom: 18px; }
+.inventory-adjust-card, .low-stock-card, .movement-history-card { min-width: 0; padding: 20px; }
+.inventory-adjust-card .catalogue-form select { width: 100%; height: 37px; padding: 0 10px; border: 1px solid #e1e6ee; border-radius: 7px; background: #fff; color: #344054; font: inherit; font-size: 11px; }
+.inventory-current-stock { display: flex; align-items: center; justify-content: space-between; padding: 10px 11px; border-radius: 7px; background: #f4f6fb; color: #788397; font-size: 10px; }
+.inventory-current-stock strong { color: #344054; font-size: 12px; }
+.inventory-table-wrap { width: 100%; overflow-x: auto; }
+.inventory-empty { padding: 28px 12px; color: #929cad; font-size: 11px; text-align: center; }
+.low-stock-quantity { display: inline-block; min-width: 26px; padding: 4px 7px; border-radius: 5px; background: #fff3e9; color: #b66b25; font-size: 10px; font-weight: 800; text-align: center; }
+.stock-change-negative { color: #bd4b4b !important; font-weight: 800; }
+.stock-change-positive { color: #23835c !important; font-weight: 800; }
+.movement-history-card { margin-bottom: 10px; }
+@media (max-width: 1050px) { .inventory-layout { grid-template-columns: 1fr; } }
+@media (max-width: 700px) { .inventory-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; } .inventory-adjust-card, .low-stock-card, .movement-history-card { padding: 15px; } }
