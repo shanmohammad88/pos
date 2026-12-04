@@ -1,13 +1,14 @@
 import { useEffect, useState, useRef, type FormEvent } from "react";
 import JsBarcode from "jsbarcode";
 
-type Page = "Dashboard" | "Billing" | "Products" | "Inventory" | "Barcode Labels" | "Sales History" | "Settings";
+type Page = "Dashboard" | "Billing" | "Products" | "Inventory" | "Customers" | "Barcode Labels" | "Sales History" | "Settings";
 
 const navigation: { label: Page; icon: string; group: string }[] = [
   { label: "Dashboard", icon: "▦", group: "WORKSPACE" },
   { label: "Billing", icon: "▤", group: "WORKSPACE" },
   { label: "Products", icon: "▧", group: "CATALOGUE" },
   { label: "Inventory", icon: "▥", group: "CATALOGUE" },
+  { label: "Customers", icon: "♙", group: "CATALOGUE" },
   { label: "Barcode Labels", icon: "▥", group: "TOOLS" },
   { label: "Sales History", icon: "◷", group: "TOOLS" },
   { label: "Settings", icon: "⚙", group: "SYSTEM" },
@@ -17,6 +18,7 @@ const pageDescriptions: Record<Exclude<Page, "Dashboard">, string> = {
   Billing: "The checkout workspace will let you scan barcodes, add products, manage the cart, and complete payments.",
   Products: "Create and maintain product names, SKUs, barcodes, prices, tax rates, and categories.",
   Inventory: "Track stock quantities, record stock adjustments, and monitor low-stock products.",
+  Customers: "Manage customer contact details and review their purchase history.",
   "Barcode Labels": "Choose a label size, arrange barcode details, and prepare sheets for your label printer.",
   "Sales History": "Review completed sales, payment methods, refunds, and printable receipts.",
   Settings: "Configure your store details, currency, tax rules, receipt layout, and data backups.",
@@ -25,7 +27,8 @@ const pageDescriptions: Record<Exclude<Page, "Dashboard">, string> = {
 
 type Product = { id: number; name: string; barcode: string; price: number; purchasePrice: number; stock: number; category: string };
 type CartItem = Product & { quantity: number };
-type CompletedSale = { receiptNumber: string; date: string; createdAt: number; items: CartItem[]; subtotal: number; discount: number; tax: number; total: number; paymentMethod: string; amountReceived: number; change: number };
+type Customer = { id: number; name: string; phone: string; email: string; createdAt: number };
+type CompletedSale = { receiptNumber: string; date: string; createdAt: number; items: CartItem[]; subtotal: number; discount: number; tax: number; total: number; paymentMethod: string; amountReceived: number; change: number; customerId?: number | null; customerName?: string; customerPhone?: string };
 type StockMovement = { id: number; productId: number; productName: string; action: string; change: number; previousStock: number; newStock: number; reason: string; date: string };
 
 const sampleProducts: Product[] = [
@@ -41,7 +44,7 @@ function formatCurrency(amount: number) {
   return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(amount);
 }
 
-function BillingPage({ products, onCompleteSale }: { products: Product[]; onCompleteSale: (sale: CompletedSale) => boolean }) {
+function BillingPage({ products, customers, onCompleteSale }: { products: Product[]; customers: Customer[]; onCompleteSale: (sale: CompletedSale) => boolean }) {
   const [search, setSearch] = useState("");
   const [cart, setCart] = useState<CartItem[]>([]);
   const [message, setMessage] = useState("");
@@ -50,6 +53,7 @@ function BillingPage({ products, onCompleteSale }: { products: Product[]; onComp
   const [paymentMethod, setPaymentMethod] = useState("Cash");
   const [amountReceivedInput, setAmountReceivedInput] = useState("");
   const [completedSale, setCompletedSale] = useState<CompletedSale | null>(null);
+  const [customerIdInput, setCustomerIdInput] = useState("");
 
   const filteredProducts = products.filter((product) =>
     product.name.toLowerCase().includes(search.trim().toLowerCase()) ||
@@ -154,6 +158,7 @@ function BillingPage({ products, onCompleteSale }: { products: Product[]; onComp
             </div>
           )}
           <div className="bill-summary">
+            <label className="billing-field"><span>Customer</span><select value={customerIdInput} onChange={(event) => setCustomerIdInput(event.target.value)}><option value="">Walk-in customer</option>{customers.map((customer) => <option key={customer.id} value={String(customer.id)}>{customer.name} · {customer.phone}</option>)}</select></label>
             <div><span>Subtotal</span><strong>{formatCurrency(subtotal)}</strong></div>
             <label className="billing-field"><span>Discount (₹)</span><input type="number" min="0" max={subtotal} step="0.01" value={discountInput} onChange={(event) => setDiscountInput(event.target.value)} disabled={cart.length === 0} /></label>
             <label className="billing-field"><span>Tax (%)</span><input type="number" min="0" max="100" step="0.01" value={taxRateInput} onChange={(event) => setTaxRateInput(event.target.value)} disabled={cart.length === 0} /></label>
@@ -170,7 +175,8 @@ function BillingPage({ products, onCompleteSale }: { products: Product[]; onComp
                 return;
               }
               const createdAt = Date.now();
-              const sale: CompletedSale = { receiptNumber: "POS-" + createdAt, date: new Date(createdAt).toLocaleString("en-IN"), createdAt, items: cart.map((item) => ({ ...item })), subtotal, discount, tax, total, paymentMethod, amountReceived, change: changeDue };
+              const selectedCustomer = customers.find((customer) => String(customer.id) === customerIdInput);
+              const sale: CompletedSale = { receiptNumber: "POS-" + createdAt, date: new Date(createdAt).toLocaleString("en-IN"), createdAt, items: cart.map((item) => ({ ...item })), subtotal, discount, tax, total, paymentMethod, amountReceived, change: changeDue, customerId: selectedCustomer?.id ?? null, customerName: selectedCustomer?.name ?? "Walk-in customer", customerPhone: selectedCustomer?.phone ?? "" };
               if (!onCompleteSale(sale)) {
                 setMessage("Stock changed while this bill was open. Review the cart and try again.");
                 return;
@@ -180,6 +186,7 @@ function BillingPage({ products, onCompleteSale }: { products: Product[]; onComp
               setAmountReceivedInput("");
               setDiscountInput("0");
               setTaxRateInput("0");
+              setCustomerIdInput("");
               setMessage("");
             }}>Complete sale <span>→</span></button>
             <p className="payment-note">Completed bills are saved in this browser and can be reviewed in Sales History.</p>
@@ -193,6 +200,7 @@ function BillingPage({ products, onCompleteSale }: { products: Product[]; onComp
                   <div className="receipt-rule" />
                   <div className="receipt-meta"><span>Receipt</span><strong>{completedSale.receiptNumber}</strong></div>
                   <div className="receipt-meta"><span>Date</span><strong>{completedSale.date}</strong></div>
+                  {completedSale.customerId && <><div className="receipt-meta"><span>Customer</span><strong>{completedSale.customerName}</strong></div><div className="receipt-meta"><span>Phone</span><strong>{completedSale.customerPhone}</strong></div></>}
                   <div className="receipt-rule" />
                   {completedSale.items.map((item) => <div className="receipt-line" key={item.id}><span>{item.name} × {item.quantity}</span><strong>{formatCurrency(item.price * item.quantity)}</strong></div>)}
                   <div className="receipt-rule" />
@@ -424,6 +432,8 @@ function SalesHistoryPage({ sales }: { sales: CompletedSale[] }) {
   const filteredSales = sales.filter((sale) =>
     sale.receiptNumber.toLowerCase().includes(search.trim().toLowerCase()) ||
     sale.paymentMethod.toLowerCase().includes(search.trim().toLowerCase()) ||
+    (sale.customerName ?? "").toLowerCase().includes(search.trim().toLowerCase()) ||
+    (sale.customerPhone ?? "").includes(search.trim()) ||
     sale.items.some((item) => item.name.toLowerCase().includes(search.trim().toLowerCase()))
   );
 
@@ -464,6 +474,7 @@ function SalesHistoryPage({ sales }: { sales: CompletedSale[] }) {
               <div className="receipt-rule" />
               <div className="receipt-meta"><span>Receipt</span><strong>{selectedSale.receiptNumber}</strong></div>
               <div className="receipt-meta"><span>Date</span><strong>{selectedSale.date}</strong></div>
+              {selectedSale.customerId && <><div className="receipt-meta"><span>Customer</span><strong>{selectedSale.customerName}</strong></div><div className="receipt-meta"><span>Phone</span><strong>{selectedSale.customerPhone}</strong></div></>}
               <div className="receipt-rule" />
               {selectedSale.items.map((item) => <div className="receipt-line" key={item.id}><span>{item.name} × {item.quantity}</span><strong>{formatCurrency(item.price * item.quantity)}</strong></div>)}
               <div className="receipt-rule" />
@@ -483,6 +494,86 @@ function SalesHistoryPage({ sales }: { sales: CompletedSale[] }) {
   );
 }
 
+function CustomersPage({ customers, sales, onSave, onDelete }: { customers: Customer[]; sales: CompletedSale[]; onSave: (customer: Customer) => void; onDelete: (id: number) => void }) {
+  const emptyForm = { name: "", phone: "", email: "" };
+  const [form, setForm] = useState(emptyForm);
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [search, setSearch] = useState("");
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const filteredCustomers = customers.filter((customer) =>
+    customer.name.toLowerCase().includes(search.trim().toLowerCase()) ||
+    customer.phone.includes(search.trim()) ||
+    customer.email.toLowerCase().includes(search.trim().toLowerCase())
+  );
+
+  function submitCustomer(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const name = form.name.trim();
+    const phone = form.phone.trim();
+    const email = form.email.trim();
+    if (!name || !phone) { setError("Customer name and phone number are required."); setMessage(""); return; }
+    if (!/^[+0-9() -]{7,20}$/.test(phone)) { setError("Enter a valid phone number (7–20 digits or phone characters)."); setMessage(""); return; }
+    if (customers.some((customer) => customer.phone.replace(/\D/g, "") === phone.replace(/\D/g, "") && customer.id !== editingId)) { setError("A customer with this phone number already exists."); setMessage(""); return; }
+    const customer: Customer = { id: editingId ?? Date.now(), name, phone, email, createdAt: editingId ? (customers.find((item) => item.id === editingId)?.createdAt ?? Date.now()) : Date.now() };
+    onSave(customer);
+    setForm(emptyForm); setEditingId(null); setError(""); setMessage(editingId ? "Customer details updated." : "Customer added successfully.");
+  }
+
+  function editCustomer(customer: Customer) {
+    setEditingId(customer.id);
+    setForm({ name: customer.name, phone: customer.phone, email: customer.email });
+    setError(""); setMessage("");
+  }
+
+  return (
+    <div className="customers-page">
+      <div className="page-heading">
+        <div><p className="eyebrow">CUSTOMER DIRECTORY</p><h1>Customers</h1><p className="page-subtitle">Save customer contact details and see their purchase history.</p></div>
+        <span className="date-chip">{customers.length} customers</span>
+      </div>
+      <div className="customer-metrics">
+        <article className="metric-card"><div className="metric-top"><span>Total customers</span><span className="metric-icon">♙</span></div><strong className="metric-value">{customers.length}</strong><p>Saved customer profiles</p></article>
+        <article className="metric-card"><div className="metric-top"><span>Customer sales</span><span className="metric-icon">↗</span></div><strong className="metric-value">{sales.filter((sale) => sale.customerId).length}</strong><p>Transactions linked to customers</p></article>
+      </div>
+      <div className="customer-management-layout">
+        <section className="content-card customer-form-card">
+          <div className="card-heading"><div><h2>{editingId ? "Edit customer" : "Add customer"}</h2><p>Name and phone are required.</p></div></div>
+          <form className="catalogue-form" onSubmit={submitCustomer}>
+            <label>Customer name<input value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} placeholder="e.g. Rahul Kumar" maxLength={80} /></label>
+            <label>Phone number<input type="tel" value={form.phone} onChange={(event) => setForm((current) => ({ ...current, phone: event.target.value }))} placeholder="e.g. 9876543210" maxLength={20} /></label>
+            <label>Email address (optional)<input type="email" value={form.email} onChange={(event) => setForm((current) => ({ ...current, email: event.target.value }))} placeholder="customer@example.com" maxLength={120} /></label>
+            {error && <p className="form-error" role="alert">{error}</p>}
+            {message && <p className="form-success" role="status">{message}</p>}
+            <div className="form-actions"><button className="checkout-button" type="submit">{editingId ? "Save changes" : "Add customer"}</button>{editingId && <button className="secondary-action" type="button" onClick={() => { setEditingId(null); setForm(emptyForm); setError(""); setMessage(""); }}>Cancel</button>}</div>
+          </form>
+        </section>
+        <section className="content-card customer-list-card">
+          <div className="card-heading"><div><h2>Customer directory</h2><p>Search customers and review their lifetime purchases.</p></div></div>
+          <input className="catalogue-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by name, phone or email..." aria-label="Search customers" />
+          <div className="catalogue-table-wrap">
+            <table className="catalogue-table customer-table">
+              <thead><tr><th>CUSTOMER</th><th>PHONE</th><th>ORDERS</th><th>SPENT</th><th>ACTIONS</th></tr></thead>
+              <tbody>
+                {filteredCustomers.map((customer) => {
+                  const customerSales = sales.filter((sale) => sale.customerId === customer.id);
+                  const spent = customerSales.reduce((sum, sale) => sum + sale.total, 0);
+                  return <tr key={customer.id}>
+                    <td><strong>{customer.name}</strong><small>{customer.email || "No email added"}</small></td>
+                    <td>{customer.phone}</td><td>{customerSales.length}</td><td><strong>{formatCurrency(spent)}</strong></td>
+                    <td><div className="table-actions"><button type="button" onClick={() => editCustomer(customer)}>Edit</button><button type="button" className="delete-product" onClick={() => { if (window.confirm("Delete " + customer.name + "? Their old sales will remain in history.")) { onDelete(customer.id); if (editingId === customer.id) { setEditingId(null); setForm(emptyForm); } } }}>Delete</button></div></td>
+                  </tr>;
+                })}
+                {filteredCustomers.length === 0 && <tr><td className="catalogue-empty" colSpan={5}>{customers.length === 0 ? "No customers yet. Add a customer using the form." : "No customers match your search."}</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}
+
 function App() {
   const [activePage, setActivePage] = useState<Page>("Dashboard");
   const [products, setProducts] = useState<Product[]>(() => {
@@ -494,6 +585,16 @@ function App() {
       }
     } catch { /* Use the demo catalogue if saved data cannot be read. */ }
     return sampleProducts;
+  });
+  const [customers, setCustomers] = useState<Customer[]>(() => {
+    try {
+      const saved = localStorage.getItem("retail-pos-customers-v1");
+      if (saved) {
+        const parsed = JSON.parse(saved) as Customer[];
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch { /* Start with an empty customer directory if saved data cannot be read. */ }
+    return [];
   });
   const [sales, setSales] = useState<CompletedSale[]>(() => {
     try {
@@ -527,6 +628,10 @@ function App() {
     try { localStorage.setItem("retail-pos-sales-v1", JSON.stringify(sales)); }
     catch { /* The current session still works if browser storage is unavailable. */ }
   }, [sales]);
+  useEffect(() => {
+    try { localStorage.setItem("retail-pos-customers-v1", JSON.stringify(customers)); }
+    catch { /* The current session still works if browser storage is unavailable. */ }
+  }, [customers]);
   function saveProduct(product: Product) {
     setProducts((current) => current.some((item) => item.id === product.id)
       ? current.map((item) => item.id === product.id ? product : item)
@@ -534,6 +639,14 @@ function App() {
   }
   function deleteProduct(id: number) {
     setProducts((current) => current.filter((product) => product.id !== id));
+  }
+  function saveCustomer(customer: Customer) {
+    setCustomers((current) => current.some((item) => item.id === customer.id)
+      ? current.map((item) => item.id === customer.id ? customer : item)
+      : [customer, ...current]);
+  }
+  function deleteCustomer(id: number) {
+    setCustomers((current) => current.filter((customer) => customer.id !== id));
   }
   function applyStockMovement(productId: number, action: string, quantity: number, reason: string): boolean {
     const product = products.find((item) => item.id === productId);
@@ -622,11 +735,13 @@ function App() {
 
         <section className="page-content">
           {activePage === "Billing" ? (
-            <BillingPage products={products} onCompleteSale={completeSale} />
+            <BillingPage products={products} customers={customers} onCompleteSale={completeSale} />
           ) : activePage === "Products" ? (
             <ProductsPage products={products} onSave={saveProduct} onDelete={deleteProduct} />
           ) : activePage === "Inventory" ? (
             <InventoryPage products={products} movements={stockMovements} onApply={applyStockMovement} />
+          ) : activePage === "Customers" ? (
+            <CustomersPage customers={customers} sales={sales} onSave={saveCustomer} onDelete={deleteCustomer} />
           ) : activePage === "Barcode Labels" ? (
             <BarcodeLabelsPage products={products} />
           ) : activePage === "Sales History" ? (
