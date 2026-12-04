@@ -238,3 +238,41 @@ h1 { margin-bottom: 7px; font-family: Manrope, sans-serif; font-size: 27px; font
 .movement-history-card { margin-bottom: 10px; }
 @media (max-width: 1050px) { .inventory-layout { grid-template-columns: 1fr; } }
 @media (max-width: 700px) { .inventory-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; } .inventory-adjust-card, .low-stock-card, .movement-history-card { padding: 15px; } }
+
+
+/* Zebra barcode label printing: 32 mm x 25 mm */
+.barcode-labels-layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(260px, .85fr); gap: 18px; align-items: start; }
+.barcode-selection-card, .barcode-instructions-card, .barcode-preview-card { min-width: 0; padding: 20px; }
+.barcode-product-list { margin-top: 12px; max-height: 470px; overflow-y: auto; }
+.barcode-product-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 2px; border-bottom: 1px solid #edf0f4; }
+.barcode-product-copy { display: grid; gap: 4px; min-width: 0; }
+.barcode-product-copy strong { color: #29364b; font-size: 11px; }
+.barcode-product-copy small { color: #8a94a5; font-size: 9px; }
+.barcode-copy-field { display: grid; gap: 4px; color: #818b9c; font-size: 9px; }
+.barcode-copy-field input { width: 70px; height: 32px; padding: 0 8px; border: 1px solid #dfe4ec; border-radius: 6px; color: #344054; font: inherit; font-size: 11px; }
+.barcode-print-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 16px; color: #778397; font-size: 10px; }
+.barcode-print-summary .checkout-button { width: auto; min-width: 140px; }
+.printer-setting { display: flex; justify-content: space-between; gap: 10px; padding: 11px 0; border-bottom: 1px solid #edf0f4; color: #7b8799; font-size: 10px; }
+.printer-setting strong { color: #344054; font-size: 11px; }
+.printer-help { margin-top: 17px; color: #475467; font-size: 10px; line-height: 1.65; }
+.printer-help strong { color: #29364b; }
+.printer-help ol { margin: 8px 0 0; padding-left: 18px; }
+.printer-help li { margin: 4px 0; }
+.printer-note { margin-top: 13px; padding: 10px; border-radius: 7px; background: #f4f6fb; color: #788397; font-size: 9px; line-height: 1.55; }
+.barcode-preview-card { margin-top: 18px; }
+.barcode-preview-stage { display: flex; justify-content: center; align-items: center; min-height: 190px; padding: 20px; background: #f4f6f9; border-radius: 8px; }
+.barcode-label { box-sizing: border-box; width: 32mm; height: 25mm; padding: 1.4mm 1.5mm 1mm; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: space-between; background: #fff; color: #111; font-family: Arial, sans-serif; }
+.barcode-label-name { width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: center; font-size: 7pt; font-weight: 700; line-height: 1.15; }
+.barcode-graphic { display: block; width: 100%; max-width: 100%; height: 12mm; }
+.barcode-label-price { font-size: 8pt; font-weight: 700; line-height: 1; }
+.barcode-print-area { display: none; }
+@media (max-width: 900px) { .barcode-labels-layout { grid-template-columns: 1fr; } }
+@media print {
+  @page { size: 32mm 25mm; margin: 0; }
+  html, body, #root { width: 32mm !important; margin: 0 !important; padding: 0 !important; background: #fff !important; }
+  body * { visibility: hidden !important; }
+  .barcode-print-area, .barcode-print-area * { visibility: visible !important; }
+  .barcode-print-area { display: block !important; position: absolute !important; top: 0 !important; left: 0 !important; width: 32mm !important; margin: 0 !important; padding: 0 !important; }
+  .barcode-print-label { width: 32mm !important; height: 25mm !important; margin: 0 !important; padding: 1.4mm 1.5mm 1mm !important; page-break-after: always; break-after: page; }
+  .barcode-print-label:last-child { page-break-after: auto; break-after: auto; }
+}
