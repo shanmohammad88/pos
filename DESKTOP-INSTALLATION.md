@@ -26,6 +26,10 @@ npm run desktop:build
 
 The NSIS installer is written to the `release/` directory. The installer creates Start Menu and desktop shortcuts and allows the installation directory to be selected.
 
+## Kuwait currency configuration
+
+The initial shop currency is Kuwaiti Dinar (KWD), formatted with three decimal places (1 KWD = 1,000 fils). Product prices, bills, receipts, discounts, returns, expenses and profit reports display KWD. Existing sample catalogue prices were originally demonstration values in INR; review and replace them with the client's actual KWD prices before live trading. Do not automatically reinterpret old localStorage values as KWD without checking them.
+
 ## Local data location
 
 The SQLite database is stored outside the installation folder:
