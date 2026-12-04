@@ -12,7 +12,7 @@ const navigation: { label: Page; icon: string; group: string }[] = [
   { label: "Barcode Labels", icon: "▥", group: "TOOLS" },
   { label: "Sales History", icon: "◷", group: "TOOLS" },
   { label: "Returns & Refunds", icon: "↶", group: "TOOLS" },
-  { label: "Expenses & Profit Reports", icon: "₹", group: "TOOLS" },
+  { label: "Expenses & Profit Reports", icon: "د.ك", group: "TOOLS" },
   { label: "Settings", icon: "⚙", group: "SYSTEM" },
 ];
 
@@ -47,8 +47,17 @@ const sampleProducts: Product[] = [
   { id: 6, name: "Bottled Water 1 L", barcode: "8901000000066", price: 20, purchasePrice: 12, stock: 30, category: "Beverages" },
 ];
 
+const SHOP_CURRENCY = "KWD";
+const SHOP_LOCALE = "en-KW";
+
 function formatCurrency(amount: number) {
-  return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(amount);
+  return new Intl.NumberFormat(SHOP_LOCALE, {
+    style: "currency",
+    currency: SHOP_CURRENCY,
+    currencyDisplay: "code",
+    minimumFractionDigits: 3,
+    maximumFractionDigits: 3,
+  }).format(amount);
 }
 
 function BillingPage({ products, customers, onCompleteSale }: { products: Product[]; customers: Customer[]; onCompleteSale: (sale: CompletedSale) => boolean }) {
@@ -171,13 +180,13 @@ function BillingPage({ products, customers, onCompleteSale }: { products: Produc
           <div className="bill-summary">
             <label className="billing-field"><span>Customer</span><select value={customerIdInput} onChange={(event) => setCustomerIdInput(event.target.value)}><option value="">Walk-in customer</option>{customers.map((customer) => <option key={customer.id} value={String(customer.id)}>{customer.name} · {customer.phone}</option>)}</select></label>
             <div><span>Subtotal</span><strong>{formatCurrency(subtotal)}</strong></div>
-            <label className="billing-field"><span>Discount (₹)</span><input type="number" min="0" max={subtotal} step="0.01" value={discountInput} onChange={(event) => setDiscountInput(event.target.value)} disabled={cart.length === 0} /></label>
-            <label className="billing-field"><span>Tax (%)</span><input type="number" min="0" max="100" step="0.01" value={taxRateInput} onChange={(event) => setTaxRateInput(event.target.value)} disabled={cart.length === 0} /></label>
+            <label className="billing-field"><span>Discount (KWD)</span><input type="number" min="0" max={subtotal} step="0.001" value={discountInput} onChange={(event) => setDiscountInput(event.target.value)} disabled={cart.length === 0} /></label>
+            <label className="billing-field"><span>Tax (%)</span><input type="number" min="0" max="100" step="0.001" value={taxRateInput} onChange={(event) => setTaxRateInput(event.target.value)} disabled={cart.length === 0} /></label>
             <div><span>Tax amount</span><strong>{formatCurrency(tax)}</strong></div>
             <div className="bill-total"><span>Amount due</span><strong>{formatCurrency(total)}</strong></div>
             <div className="payment-fields">
               <label className="billing-field"><span>Payment method</span><select value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value)}><option>Cash</option><option>Card</option><option>UPI</option></select></label>
-              {paymentMethod === "Cash" && <label className="billing-field"><span>Cash received (₹)</span><input type="number" min="0" step="0.01" value={amountReceivedInput} onChange={(event) => setAmountReceivedInput(event.target.value)} placeholder="Enter amount received" disabled={cart.length === 0} /></label>}
+              {paymentMethod === "Cash" && <label className="billing-field"><span>Cash received (KWD)</span><input type="number" min="0" step="0.001" value={amountReceivedInput} onChange={(event) => setAmountReceivedInput(event.target.value)} placeholder="Enter amount received" disabled={cart.length === 0} /></label>}
             </div>
             {paymentMethod === "Cash" && <div className="change-row"><span>Change to return</span><strong>{formatCurrency(changeDue)}</strong></div>}
             <button className="checkout-button" disabled={cart.length === 0} onClick={() => {
@@ -187,7 +196,7 @@ function BillingPage({ products, customers, onCompleteSale }: { products: Produc
               }
               const createdAt = Date.now();
               const selectedCustomer = customers.find((customer) => String(customer.id) === customerIdInput);
-              const sale: CompletedSale = { receiptNumber: "POS-" + createdAt, date: new Date(createdAt).toLocaleString("en-IN"), createdAt, items: cart.map((item) => ({ ...item })), subtotal, discount, tax, total, paymentMethod, amountReceived, change: changeDue, customerId: selectedCustomer?.id ?? null, customerName: selectedCustomer?.name ?? "Walk-in customer", customerPhone: selectedCustomer?.phone ?? "" };
+              const sale: CompletedSale = { receiptNumber: "POS-" + createdAt, date: new Date(createdAt).toLocaleString("en-KW"), createdAt, items: cart.map((item) => ({ ...item })), subtotal, discount, tax, total, paymentMethod, amountReceived, change: changeDue, customerId: selectedCustomer?.id ?? null, customerName: selectedCustomer?.name ?? "Walk-in customer", customerPhone: selectedCustomer?.phone ?? "" };
               if (!onCompleteSale(sale)) {
                 setMessage("Stock changed while this bill was open. Review the cart and try again.");
                 return;
@@ -276,8 +285,8 @@ function ProductsPage({ products, onSave, onDelete }: { products: Product[]; onS
             <label>Barcode *<input required value={form.barcode} onChange={(event) => setForm({ ...form, barcode: event.target.value })} placeholder="Scan or enter barcode" /></label>
             <label>Category *<input required value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })} /></label>
             <div className="catalogue-two-fields">
-              <label>Purchase price (₹)<input required type="number" min="0" step="0.01" value={form.purchasePrice} onChange={(event) => setForm({ ...form, purchasePrice: event.target.value })} /></label>
-              <label>Selling price (₹) *<input required type="number" min="0.01" step="0.01" value={form.price} onChange={(event) => setForm({ ...form, price: event.target.value })} /></label>
+              <label>Purchase price (KWD)<input required type="number" min="0" step="0.001" value={form.purchasePrice} onChange={(event) => setForm({ ...form, purchasePrice: event.target.value })} /></label>
+              <label>Selling price (KWD) *<input required type="number" min="0.01" step="0.001" value={form.price} onChange={(event) => setForm({ ...form, price: event.target.value })} /></label>
             </div>
             <label>{editingId === null ? "Opening stock (units) *" : "Current stock (manage this in Inventory)"}<input required type="number" min="0" step="1" value={form.stock} disabled={editingId !== null} onChange={(event) => setForm({ ...form, stock: event.target.value })} /></label>
             {error && <p className="form-error" role="alert">{error}</p>}
@@ -539,7 +548,7 @@ function ReturnsPage({ sales, returns, onProcess }: { sales: CompletedSale[]; re
     if (!selectedItems.length) { setError("Enter a return quantity for at least one item."); return; }
     if (!reason.trim()) { setError("Enter a reason for the return."); return; }
     const createdAt = Date.now();
-    const record: ReturnRecord = { returnNumber: "RET-" + createdAt, originalReceipt: selectedSale.receiptNumber, date: new Date(createdAt).toLocaleString("en-IN"), createdAt, items: selectedItems.map(({ productId, productName, quantity, unitRefund, amount }) => ({ productId, productName, quantity, unitRefund, amount })), refundTotal, refundMethod, reason: reason.trim() };
+    const record: ReturnRecord = { returnNumber: "RET-" + createdAt, originalReceipt: selectedSale.receiptNumber, date: new Date(createdAt).toLocaleString("en-KW"), createdAt, items: selectedItems.map(({ productId, productName, quantity, unitRefund, amount }) => ({ productId, productName, quantity, unitRefund, amount })), refundTotal, refundMethod, reason: reason.trim() };
     if (!onProcess(record)) { setError("Return could not be processed. Check that the sale and products still exist and that quantities are not already returned."); return; }
     setLastReturn(record); setError(""); setMessage("Return recorded and stock restored."); setQuantities({}); setReason("Customer return");
   }
@@ -818,7 +827,7 @@ function ExpensesReportsPage({ sales, returns, expenses, onSaveExpense, onDelete
             <label>Date<input type="date" value={form.date} onChange={(event) => setForm((current) => ({ ...current, date: event.target.value }))} /></label>
             <label>Category<select value={form.category} onChange={(event) => setForm((current) => ({ ...current, category: event.target.value }))}><option>Rent</option><option>Electricity</option><option>Salaries</option><option>Transport</option><option>Repairs & Maintenance</option><option>Internet & Phone</option><option>Packaging</option><option>Bank Charges</option><option>Marketing</option><option>Other</option></select></label>
             <label>Description<input value={form.description} onChange={(event) => setForm((current) => ({ ...current, description: event.target.value }))} placeholder="e.g. December shop rent" maxLength={120} /></label>
-            <label>Amount (₹)<input type="number" min="0.01" step="0.01" value={form.amount} onChange={(event) => setForm((current) => ({ ...current, amount: event.target.value }))} placeholder="Enter amount" /></label>
+            <label>Amount (KWD)<input type="number" min="0.01" step="0.001" value={form.amount} onChange={(event) => setForm((current) => ({ ...current, amount: event.target.value }))} placeholder="Enter amount" /></label>
             <label>Payment method<select value={form.paymentMethod} onChange={(event) => setForm((current) => ({ ...current, paymentMethod: event.target.value }))}><option>Cash</option><option>UPI</option><option>Card</option><option>Bank transfer</option></select></label>
             {error && <p className="form-error" role="alert">{error}</p>}
             {message && <p className="form-success" role="status">{message}</p>}
@@ -959,7 +968,7 @@ function App() {
     setStockMovements((current) => [{
       id: Date.now(), productId, productName: product.name, action, change,
       previousStock: product.stock, newStock, reason,
-      date: new Date().toLocaleString("en-IN")
+      date: new Date().toLocaleString("en-KW")
     }, ...current]);
     return true;
   }
@@ -999,7 +1008,7 @@ function App() {
       ...items.map((item) => ({
         id: Date.now() + item.id, productId: item.id, productName: item.name, action: "Sale",
         change: -item.quantity, previousStock: products.find((product) => product.id === item.id)?.stock ?? item.stock, newStock: (products.find((product) => product.id === item.id)?.stock ?? item.stock) - item.quantity,
-        reason: "Receipt " + sale.receiptNumber, date: new Date().toLocaleString("en-IN")
+        reason: "Receipt " + sale.receiptNumber, date: new Date().toLocaleString("en-KW")
       })),
       ...current
     ]);
