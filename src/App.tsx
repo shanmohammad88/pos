@@ -1,7 +1,7 @@
 import { useEffect, useState, useRef, type FormEvent } from "react";
 import JsBarcode from "jsbarcode";
 
-type Page = "Dashboard" | "Billing" | "Products" | "Inventory" | "Customers" | "Barcode Labels" | "Sales History" | "Settings";
+type Page = "Dashboard" | "Billing" | "Products" | "Inventory" | "Customers" | "Barcode Labels" | "Sales History" | "Returns & Refunds" | "Settings";
 
 const navigation: { label: Page; icon: string; group: string }[] = [
   { label: "Dashboard", icon: "▦", group: "WORKSPACE" },
@@ -11,6 +11,7 @@ const navigation: { label: Page; icon: string; group: string }[] = [
   { label: "Customers", icon: "♙", group: "CATALOGUE" },
   { label: "Barcode Labels", icon: "▥", group: "TOOLS" },
   { label: "Sales History", icon: "◷", group: "TOOLS" },
+  { label: "Returns & Refunds", icon: "↶", group: "TOOLS" },
   { label: "Settings", icon: "⚙", group: "SYSTEM" },
 ];
 
@@ -21,6 +22,7 @@ const pageDescriptions: Record<Exclude<Page, "Dashboard">, string> = {
   Customers: "Manage customer contact details and review their purchase history.",
   "Barcode Labels": "Choose a label size, arrange barcode details, and prepare sheets for your label printer.",
   "Sales History": "Review completed sales, payment methods, refunds, and printable receipts.",
+  "Returns & Refunds": "Process full or partial item returns, issue refunds, and restore returned stock.",
   Settings: "Configure your store details, currency, tax rules, receipt layout, and data backups.",
 };
 
@@ -30,6 +32,8 @@ type CartItem = Product & { quantity: number };
 type Customer = { id: number; name: string; phone: string; email: string; createdAt: number };
 type CompletedSale = { receiptNumber: string; date: string; createdAt: number; items: CartItem[]; subtotal: number; discount: number; tax: number; total: number; paymentMethod: string; amountReceived: number; change: number; customerId?: number | null; customerName?: string; customerPhone?: string };
 type StockMovement = { id: number; productId: number; productName: string; action: string; change: number; previousStock: number; newStock: number; reason: string; date: string };
+type ReturnedItem = { productId: number; productName: string; quantity: number; unitRefund: number; amount: number };
+type ReturnRecord = { returnNumber: string; originalReceipt: string; date: string; createdAt: number; items: ReturnedItem[]; refundTotal: number; refundMethod: string; reason: string };
 
 const sampleProducts: Product[] = [
   { id: 1, name: "Everyday Rice 5 kg", barcode: "8901000000011", price: 320, purchasePrice: 285, stock: 18, category: "Groceries" },
@@ -495,6 +499,70 @@ function SalesHistoryPage({ sales }: { sales: CompletedSale[] }) {
   );
 }
 
+function ReturnsPage({ sales, returns, onProcess }: { sales: CompletedSale[]; returns: ReturnRecord[]; onProcess: (record: ReturnRecord) => boolean }) {
+  const [receiptNumber, setReceiptNumber] = useState("");
+  const [quantities, setQuantities] = useState<Record<number, string>>({});
+  const [refundMethod, setRefundMethod] = useState("Cash");
+  const [reason, setReason] = useState("Customer return");
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [lastReturn, setLastReturn] = useState<ReturnRecord | null>(null);
+  const selectedSale = sales.find((sale) => sale.receiptNumber === receiptNumber);
+  const returnedForSale = returns.filter((record) => record.originalReceipt === receiptNumber);
+  const returnedQuantity = (productId: number) => returnedForSale.reduce((sum, record) => sum + record.items.filter((item) => item.productId === productId).reduce((itemSum, item) => itemSum + item.quantity, 0), 0);
+  const grossValue = selectedSale?.items.reduce((sum, item) => sum + item.price * item.quantity, 0) ?? 0;
+  const refundPerUnit = selectedSale && grossValue > 0 ? selectedSale.total / grossValue : 0;
+  const selectedItems = selectedSale?.items.map((item) => {
+    const remaining = item.quantity - returnedQuantity(item.id);
+    const quantity = Math.min(remaining, Math.max(0, Math.floor(Number(quantities[item.id]) || 0)));
+    return { productId: item.id, productName: item.name, quantity, unitRefund: item.price * refundPerUnit, amount: item.price * refundPerUnit * quantity, remaining };
+  }).filter((item) => item.quantity > 0) ?? [];
+  const refundTotal = selectedItems.reduce((sum, item) => sum + item.amount, 0);
+
+  function submitReturn(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedSale) { setError("Select the original receipt first."); return; }
+    if (!selectedItems.length) { setError("Enter a return quantity for at least one item."); return; }
+    if (!reason.trim()) { setError("Enter a reason for the return."); return; }
+    const createdAt = Date.now();
+    const record: ReturnRecord = { returnNumber: "RET-" + createdAt, originalReceipt: selectedSale.receiptNumber, date: new Date(createdAt).toLocaleString("en-IN"), createdAt, items: selectedItems.map(({ productId, productName, quantity, unitRefund, amount }) => ({ productId, productName, quantity, unitRefund, amount })), refundTotal, refundMethod, reason: reason.trim() };
+    if (!onProcess(record)) { setError("Return could not be processed. Check that the sale and products still exist and that quantities are not already returned."); return; }
+    setLastReturn(record); setError(""); setMessage("Return recorded and stock restored."); setQuantities({}); setReason("Customer return");
+  }
+
+  return (
+    <div className="returns-page">
+      <div className="page-heading"><div><p className="eyebrow">AFTER-SALES CONTROL</p><h1>Returns & Refunds</h1><p className="page-subtitle">Return items against a completed receipt, refund the customer and put sellable stock back into inventory.</p></div><span className="date-chip">{returns.length} return records</span></div>
+      <div className="return-workspace">
+        <section className="content-card return-form-card">
+          <div className="card-heading"><div><h2>Process a return</h2><p>Select the original sale and enter quantities to return.</p></div></div>
+          <form className="catalogue-form" onSubmit={submitReturn}>
+            <label>Original receipt<select value={receiptNumber} onChange={(event) => { setReceiptNumber(event.target.value); setQuantities({}); setError(""); setMessage(""); }} required><option value="">Select a completed sale</option>{sales.map((sale) => <option key={sale.receiptNumber} value={sale.receiptNumber}>{sale.receiptNumber} · {sale.customerName || "Walk-in"} · {formatCurrency(sale.total)}</option>)}</select></label>
+            {selectedSale && <div className="return-original-sale"><span>{selectedSale.date}</span><strong>{selectedSale.customerName || "Walk-in customer"}</strong><small>Original total: {formatCurrency(selectedSale.total)} · {selectedSale.paymentMethod}</small></div>}
+            {selectedSale && <div className="return-items-list"><div className="return-items-heading"><strong>Items on original bill</strong><span>Return quantity</span></div>{selectedSale.items.map((item) => {
+              const remaining = Math.max(0, item.quantity - returnedQuantity(item.id));
+              return <div className="return-item-row" key={item.id}><div><strong>{item.name}</strong><small>{item.quantity} sold · {remaining} remaining · {formatCurrency(item.price)} each</small></div><input aria-label={"Return quantity for " + item.name} type="number" min="0" max={remaining} step="1" disabled={remaining === 0} value={quantities[item.id] ?? "0"} onChange={(event) => setQuantities((current) => ({ ...current, [item.id]: event.target.value }))} /></div>;
+            })}</div>}
+            <div className="return-refund-preview"><span>Refund amount</span><strong>{formatCurrency(refundTotal)}</strong><small>Calculated proportionally from the original bill total, including its discount and tax.</small></div>
+            <label>Refund method<select value={refundMethod} onChange={(event) => setRefundMethod(event.target.value)}><option>Cash</option><option>UPI</option><option>Card</option></select></label>
+            <label>Reason for return<input value={reason} onChange={(event) => setReason(event.target.value)} maxLength={160} required /></label>
+            {error && <p className="form-error" role="alert">{error}</p>}
+            {message && <p className="form-success" role="status">{message}</p>}
+            <button className="checkout-button" type="submit" disabled={!selectedSale || refundTotal <= 0}>Confirm return & refund</button>
+          </form>
+        </section>
+        <section className="content-card return-history-card">
+          <div className="card-heading"><div><h2>Return history</h2><p>Every completed return is recorded.</p></div><span className="progress-label">{returns.length} records</span></div>
+          <div className="catalogue-table-wrap"><table className="catalogue-table"><thead><tr><th>RETURN ID</th><th>DATE</th><th>ORIGINAL RECEIPT</th><th>ITEMS</th><th>REFUND</th><th>METHOD</th></tr></thead><tbody>
+            {returns.length ? returns.map((record) => <tr key={record.returnNumber}><td><strong>{record.returnNumber}</strong></td><td>{record.date}</td><td>{record.originalReceipt}</td><td>{record.items.reduce((sum, item) => sum + item.quantity, 0)}</td><td><strong>{formatCurrency(record.refundTotal)}</strong></td><td>{record.refundMethod}</td></tr>) : <tr><td colSpan={6} className="catalogue-empty">No returns recorded yet.</td></tr>}
+          </tbody></table></div>
+        </section>
+      </div>
+      {lastReturn && <div className="receipt-overlay" role="dialog" aria-modal="true" aria-labelledby="return-confirm-title"><div className="receipt-dialog"><div className="receipt-actions"><strong id="return-confirm-title">Return completed</strong><button onClick={() => setLastReturn(null)} aria-label="Close return confirmation">×</button></div><div className="receipt-paper"><h2>MY STORE</h2><p>RETURN / REFUND RECEIPT</p><div className="receipt-rule" /><div className="receipt-meta"><span>Return ID</span><strong>{lastReturn.returnNumber}</strong></div><div className="receipt-meta"><span>Original sale</span><strong>{lastReturn.originalReceipt}</strong></div><div className="receipt-meta"><span>Date</span><strong>{lastReturn.date}</strong></div><div className="receipt-rule" />{lastReturn.items.map((item) => <div className="receipt-line" key={item.productId}><span>{item.productName} × {item.quantity}</span><strong>{formatCurrency(item.amount)}</strong></div>)}<div className="receipt-rule" /><div className="receipt-line receipt-grand-total"><span>REFUND TOTAL</span><strong>{formatCurrency(lastReturn.refundTotal)}</strong></div><div className="receipt-line"><span>Method</span><strong>{lastReturn.refundMethod}</strong></div><div className="receipt-rule" /><p className="receipt-thanks">Return recorded. Thank you.</p></div><div className="receipt-footer-actions"><button className="secondary-action" onClick={() => setLastReturn(null)}>Close</button><button className="checkout-button" onClick={() => window.print()}>Print return receipt</button></div></div></div>}
+    </div>
+  );
+}
+
 function CustomersPage({ customers, sales, onSave, onDelete }: { customers: Customer[]; sales: CompletedSale[]; onSave: (customer: Customer) => void; onDelete: (id: number) => void }) {
   const emptyForm = { name: "", phone: "", email: "" };
   const [form, setForm] = useState(emptyForm);
@@ -629,6 +697,16 @@ function App() {
     } catch { /* Start with an empty sales history if saved data cannot be read. */ }
     return [];
   });
+  const [returns, setReturns] = useState<ReturnRecord[]>(() => {
+    try {
+      const saved = localStorage.getItem("retail-pos-returns-v1");
+      if (saved) {
+        const parsed = JSON.parse(saved) as ReturnRecord[];
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch { /* Start with an empty return history if saved data cannot be read. */ }
+    return [];
+  });
   const [stockMovements, setStockMovements] = useState<StockMovement[]>(() => {
     try {
       const saved = localStorage.getItem("retail-pos-movements-v1");
@@ -655,6 +733,10 @@ function App() {
     try { localStorage.setItem("retail-pos-customers-v1", JSON.stringify(customers)); }
     catch { /* The current session still works if browser storage is unavailable. */ }
   }, [customers]);
+  useEffect(() => {
+    try { localStorage.setItem("retail-pos-returns-v1", JSON.stringify(returns)); }
+    catch { /* The current session still works if browser storage is unavailable. */ }
+  }, [returns]);
   function saveProduct(product: Product) {
     setProducts((current) => current.some((item) => item.id === product.id)
       ? current.map((item) => item.id === product.id ? product : item)
@@ -685,6 +767,28 @@ function App() {
     }, ...current]);
     return true;
   }
+  function processReturn(record: ReturnRecord): boolean {
+    const sale = sales.find((item) => item.receiptNumber === record.originalReceipt);
+    if (!sale || !record.items.length || record.items.some((item) => !Number.isInteger(item.quantity) || item.quantity <= 0 || !Number.isFinite(item.amount) || item.amount <= 0)) return false;
+    for (const returned of record.items) {
+      const soldItem = sale.items.find((item) => item.id === returned.productId);
+      const product = products.find((item) => item.id === returned.productId);
+      const alreadyReturned = returns.filter((entry) => entry.originalReceipt === record.originalReceipt).reduce((sum, entry) => sum + entry.items.filter((item) => item.productId === returned.productId).reduce((total, item) => total + item.quantity, 0), 0);
+      if (!soldItem || !product || returned.quantity > soldItem.quantity - alreadyReturned) return false;
+    }
+    const movements = record.items.map((returned) => {
+      const product = products.find((item) => item.id === returned.productId)!;
+      return { id: record.createdAt + returned.productId, productId: product.id, productName: product.name, action: "Customer return", change: returned.quantity, previousStock: product.stock, newStock: product.stock + returned.quantity, reason: "Return " + record.returnNumber + " for " + record.originalReceipt, date: record.date };
+    });
+    setProducts((current) => current.map((product) => {
+      const returned = record.items.find((item) => item.productId === product.id);
+      return returned ? { ...product, stock: product.stock + returned.quantity } : product;
+    }));
+    setStockMovements((current) => [...movements, ...current]);
+    setReturns((current) => [record, ...current]);
+    return true;
+  }
+
   function completeSale(sale: CompletedSale): boolean {
     const items = sale.items;
     for (const item of items) {
@@ -769,6 +873,8 @@ function App() {
             <BarcodeLabelsPage products={products} />
           ) : activePage === "Sales History" ? (
             <SalesHistoryPage sales={sales} />
+          ) : activePage === "Returns & Refunds" ? (
+            <ReturnsPage sales={sales} returns={returns} onProcess={processReturn} />
           ) : activePage === "Dashboard" ? (
             <>
               <div className="page-heading">
