@@ -24,7 +24,7 @@ const pageDescriptions: Record<Exclude<Page, "Dashboard">, string> = {
 
 type Product = { id: number; name: string; barcode: string; price: number; purchasePrice: number; stock: number; category: string };
 type CartItem = Product & { quantity: number };
-type CompletedSale = { receiptNumber: string; date: string; items: CartItem[]; subtotal: number; discount: number; tax: number; total: number; paymentMethod: string; amountReceived: number; change: number };
+type CompletedSale = { receiptNumber: string; date: string; items: CartItem[]; subtotal: number; discount: number; tax: number; total: number; paymentMethod: string; amountReceived: number; change: number };\ntype StockMovement = { id: number; productId: number; productName: string; action: string; change: number; previousStock: number; newStock: number; reason: string; date: string };
 
 const sampleProducts: Product[] = [
   { id: 1, name: "Everyday Rice 5 kg", barcode: "8901000000011", price: 320, purchasePrice: 285, stock: 18, category: "Groceries" },
@@ -39,7 +39,7 @@ function formatCurrency(amount: number) {
   return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(amount);
 }
 
-function BillingPage({ products }: { products: Product[] }) {
+function BillingPage({ products, onCompleteSale }: { products: Product[]; onCompleteSale: (items: CartItem[], receiptNumber: string) => boolean }) {
   const [search, setSearch] = useState("");
   const [cart, setCart] = useState<CartItem[]>([]);
   const [message, setMessage] = useState("");
@@ -167,14 +167,14 @@ function BillingPage({ products }: { products: Product[] }) {
                 setMessage("Cash received is less than the amount due.");
                 return;
               }
-              setCompletedSale({ receiptNumber: "POS-" + Date.now(), date: new Date().toLocaleString("en-IN"), items: cart.map((item) => ({ ...item })), subtotal, discount, tax, total, paymentMethod, amountReceived, change: changeDue });
+              const receiptNumber = "POS-" + Date.now();\n              if (!onCompleteSale(cart, receiptNumber)) {\n                setMessage("Stock changed while this bill was open. Review the cart and try again.");\n                return;\n              }\n              setCompletedSale({ receiptNumber, date: new Date().toLocaleString("en-IN"), items: cart.map((item) => ({ ...item })), subtotal, discount, tax, total, paymentMethod, amountReceived, change: changeDue });
               setCart([]);
               setAmountReceivedInput("");
               setDiscountInput("0");
               setTaxRateInput("0");
               setMessage("");
             }}>Complete sale <span>→</span></button>
-            <p className="payment-note">This demo creates a printable receipt. Sales are not yet saved permanently.</p>
+            <p className="payment-note">Completing a sale deducts the sold quantities from inventory. Sales history is the next development stage.</p>
           </div>
           {completedSale && (
             <div className="receipt-overlay" role="dialog" aria-modal="true" aria-labelledby="receipt-title">
@@ -274,6 +274,74 @@ function ProductsPage({ products, onSave, onDelete }: { products: Product[]; onS
   );
 }
 
+
+function InventoryPage({ products, movements, onApply }: { products: Product[]; movements: StockMovement[]; onApply: (productId: number, action: string, quantity: number, reason: string) => boolean }) {
+  const [productId, setProductId] = useState(products[0]?.id ? String(products[0].id) : "");
+  const [action, setAction] = useState("Stock in");
+  const [quantity, setQuantity] = useState("1");
+  const [reason, setReason] = useState("");
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const lowStockProducts = products.filter((product) => product.stock <= 5);
+  const selectedProduct = products.find((product) => product.id === Number(productId));
+
+  function submitAdjustment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const amount = Number(quantity);
+    if (!selectedProduct) { setError("Select a product."); return; }
+    if (!Number.isInteger(amount) || amount < (action === "Set quantity" ? 0 : 1)) {
+      setError(action === "Set quantity" ? "Enter a whole-number stock quantity (zero or more)." : "Enter a whole-number quantity greater than zero.");
+      return;
+    }
+    if (!reason.trim()) { setError("Enter a reason for this stock movement."); return; }
+    if (!onApply(selectedProduct.id, action, amount, reason.trim())) {
+      setError(action === "Stock out" ? "Stock out quantity cannot be greater than current stock." : "This stock update could not be saved.");
+      return;
+    }
+    setError("");
+    setMessage("Inventory updated successfully.");
+    setQuantity("1");
+    setReason("");
+  }
+
+  return (
+    <div className="inventory-page">
+      <div className="page-heading"><div><p className="eyebrow">STOCK CONTROL</p><h1>Inventory</h1><p className="page-subtitle">Receive stock, record losses and corrections, and review stock movement history.</p></div><span className="date-chip">{products.reduce((sum, product) => sum + product.stock, 0)} units in stock</span></div>
+      <div className="inventory-metrics">
+        <article className="metric-card"><div className="metric-top"><span>Total products</span><span className="metric-icon">▧</span></div><strong className="metric-value">{products.length}</strong><p>Items in your catalogue</p></article>
+        <article className="metric-card"><div className="metric-top"><span>Total units</span><span className="metric-icon">▥</span></div><strong className="metric-value">{products.reduce((sum, product) => sum + product.stock, 0)}</strong><p>Current on-hand quantity</p></article>
+        <article className="metric-card"><div className="metric-top"><span>Low stock</span><span className="metric-icon">!</span></div><strong className="metric-value">{lowStockProducts.length}</strong><p>At or below 5 units</p></article>
+        <article className="metric-card"><div className="metric-top"><span>Movements</span><span className="metric-icon">↕</span></div><strong className="metric-value">{movements.length}</strong><p>Recorded stock changes</p></article>
+      </div>
+      <div className="inventory-layout">
+        <section className="content-card inventory-adjust-card">
+          <div className="card-heading"><div><h2>Update stock</h2><p>Every manual change needs a reason.</p></div></div>
+          <form className="catalogue-form" onSubmit={submitAdjustment}>
+            <label>Product<select value={productId} onChange={(event) => setProductId(event.target.value)} required><option value="">Select a product</option>{products.map((product) => <option key={product.id} value={product.id}>{product.name} ({product.stock} in stock)</option>)}</select></label>
+            {selectedProduct && <div className="inventory-current-stock"><span>Current stock</span><strong>{selectedProduct.stock} units</strong></div>}
+            <label>Movement type<select value={action} onChange={(event) => setAction(event.target.value)}><option>Stock in</option><option>Stock out</option><option>Set quantity</option></select></label>
+            <label>{action === "Set quantity" ? "New stock quantity" : "Quantity (units)"}<input type="number" min={action === "Set quantity" ? "0" : "1"} step="1" value={quantity} onChange={(event) => setQuantity(event.target.value)} required /></label>
+            <label>Reason *<input value={reason} onChange={(event) => setReason(event.target.value)} placeholder={action === "Stock in" ? "e.g. Supplier delivery / purchase" : action === "Stock out" ? "e.g. Damaged, expired or internal use" : "e.g. Physical stock count correction"} required /></label>
+            {error && <p className="form-error" role="alert">{error}</p>}
+            {message && <p className="form-success" role="status">{message}</p>}
+            <button className="checkout-button" type="submit" disabled={products.length === 0}>Save stock movement</button>
+          </form>
+        </section>
+        <section className="content-card low-stock-card">
+          <div className="card-heading"><div><h2>Low-stock products</h2><p>Products with 5 units or fewer.</p></div><span className="progress-label">{lowStockProducts.length} items</span></div>
+          {lowStockProducts.length ? <div className="inventory-table-wrap"><table className="catalogue-table"><thead><tr><th>PRODUCT</th><th>BARCODE</th><th>ON HAND</th></tr></thead><tbody>{lowStockProducts.map((product) => <tr key={product.id}><td><strong>{product.name}</strong><small>{product.category}</small></td><td className="barcode-cell">{product.barcode}</td><td><span className="low-stock-quantity">{product.stock}</span></td></tr>)}</tbody></table></div> : <div className="inventory-empty">No low-stock products. All items are above 5 units.</div>}
+        </section>
+      </div>
+      <section className="content-card movement-history-card">
+        <div className="card-heading"><div><h2>Stock movement history</h2><p>Latest changes appear first. Sales are recorded automatically.</p></div><span className="progress-label">{movements.length} records</span></div>
+        <div className="inventory-table-wrap"><table className="catalogue-table"><thead><tr><th>DATE</th><th>PRODUCT</th><th>TYPE</th><th>CHANGE</th><th>BEFORE</th><th>AFTER</th><th>REASON / REFERENCE</th></tr></thead>
+          <tbody>{movements.length ? movements.map((movement) => <tr key={movement.id}><td>{movement.date}</td><td><strong>{movement.productName}</strong></td><td>{movement.action}</td><td className={movement.change < 0 ? "stock-change-negative" : "stock-change-positive"}>{movement.change > 0 ? "+" : ""}{movement.change}</td><td>{movement.previousStock}</td><td>{movement.newStock}</td><td>{movement.reason}</td></tr>) : <tr><td colSpan={7} className="catalogue-empty">No stock movements yet. Complete a sale or record a stock update.</td></tr>}</tbody>
+        </table></div>
+      </section>
+    </div>
+  );
+}
+
 function App() {
   const [activePage, setActivePage] = useState<Page>("Dashboard");
   const [products, setProducts] = useState<Product[]>(() => {
@@ -286,10 +354,24 @@ function App() {
     } catch { /* Use the demo catalogue if saved data cannot be read. */ }
     return sampleProducts;
   });
+  const [stockMovements, setStockMovements] = useState<StockMovement[]>(() => {
+    try {
+      const saved = localStorage.getItem("retail-pos-movements-v1");
+      if (saved) {
+        const parsed = JSON.parse(saved) as StockMovement[];
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch { /* Start with an empty movement log if saved data cannot be read. */ }
+    return [];
+  });
   useEffect(() => {
     try { localStorage.setItem("retail-pos-products-v1", JSON.stringify(products)); }
     catch { /* The current session still works if browser storage is unavailable. */ }
   }, [products]);
+  useEffect(() => {
+    try { localStorage.setItem("retail-pos-movements-v1", JSON.stringify(stockMovements)); }
+    catch { /* The current session still works if browser storage is unavailable. */ }
+  }, [stockMovements]);
   function saveProduct(product: Product) {
     setProducts((current) => current.some((item) => item.id === product.id)
       ? current.map((item) => item.id === product.id ? product : item)
@@ -297,6 +379,39 @@ function App() {
   }
   function deleteProduct(id: number) {
     setProducts((current) => current.filter((product) => product.id !== id));
+  }
+  function applyStockMovement(productId: number, action: string, quantity: number, reason: string): boolean {
+    const product = products.find((item) => item.id === productId);
+    if (!product) return false;
+    const newStock = action === "Stock in" ? product.stock + quantity : action === "Stock out" ? product.stock - quantity : quantity;
+    if (!Number.isInteger(newStock) || newStock < 0) return false;
+    const change = newStock - product.stock;
+    setProducts((current) => current.map((item) => item.id === productId ? { ...item, stock: newStock } : item));
+    setStockMovements((current) => [{
+      id: Date.now(), productId, productName: product.name, action, change,
+      previousStock: product.stock, newStock, reason,
+      date: new Date().toLocaleString("en-IN")
+    }, ...current]);
+    return true;
+  }
+  function completeSale(items: CartItem[], receiptNumber: string): boolean {
+    for (const item of items) {
+      const currentProduct = products.find((product) => product.id === item.id);
+      if (!currentProduct || currentProduct.stock < item.quantity) return false;
+    }
+    setProducts((current) => current.map((product) => {
+      const soldItem = items.find((item) => item.id === product.id);
+      return soldItem ? { ...product, stock: product.stock - soldItem.quantity } : product;
+    }));
+    setStockMovements((current) => [
+      ...items.map((item) => ({
+        id: Date.now() + item.id, productId: item.id, productName: item.name, action: "Sale",
+        change: -item.quantity, previousStock: item.stock, newStock: item.stock - item.quantity,
+        reason: "Receipt " + receiptNumber, date: new Date().toLocaleString("en-IN")
+      })),
+      ...current
+    ]);
+    return true;
   }
 
   const groups = [...new Set(navigation.map((item) => item.group))];
@@ -350,9 +465,11 @@ function App() {
 
         <section className="page-content">
           {activePage === "Billing" ? (
-            <BillingPage products={products} />
+            <BillingPage products={products} onCompleteSale={completeSale} />
           ) : activePage === "Products" ? (
             <ProductsPage products={products} onSave={saveProduct} onDelete={deleteProduct} />
+          ) : activePage === "Inventory" ? (
+            <InventoryPage products={products} movements={stockMovements} onApply={applyStockMovement} />
           ) : activePage === "Dashboard" ? (
             <>
               <div className="page-heading">
@@ -364,8 +481,8 @@ function App() {
                 {[
                   { label: "Today's sales", value: "—", note: "Available after billing is connected", icon: "↗" },
                   { label: "Transactions", value: "—", note: "No sales data yet", icon: "▤" },
-                  { label: "Products", value: "—", note: "Product catalogue not set up", icon: "▧" },
-                  { label: "Low stock items", value: "—", note: "Inventory tracking not set up", icon: "!" },
+                  { label: "Products", value: String(products.length), note: "Products in catalogue", icon: "▧" },
+                  { label: "Low stock items", value: String(products.filter((product) => product.stock <= 5).length), note: "At or below 5 units", icon: "!" },
                 ].map((metric) => (
                   <article className="metric-card" key={metric.label}>
                     <div className="metric-top"><span>{metric.label}</span><span className="metric-icon">{metric.icon}</span></div>
