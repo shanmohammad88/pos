@@ -276,3 +276,14 @@ h1 { margin-bottom: 7px; font-family: Manrope, sans-serif; font-size: 27px; font
   .barcode-print-label { width: 32mm !important; height: 25mm !important; margin: 0 !important; padding: 1.4mm 1.5mm 1mm !important; page-break-after: always; break-after: page; }
   .barcode-print-label:last-child { page-break-after: auto; break-after: auto; }
 }
+
+
+/* Sales history */
+.sales-history-card { min-width: 0; padding: 20px; }
+.sales-table td { vertical-align: middle; }
+.sales-table td:first-child { min-width: 135px; }
+.sales-table td:first-child strong { color: #315dcc; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 9px; }
+.sales-table td:nth-child(2) { min-width: 145px; }
+.sales-table td:nth-child(5) strong { color: #344054; }
+.sales-history-page .catalogue-search { max-width: 440px; }
+@media (max-width: 700px) { .sales-history-card { padding: 15px; } }
