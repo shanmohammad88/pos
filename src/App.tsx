@@ -57,7 +57,11 @@ function BillingPage({ products }: { products: Product[] }) {
   function addProduct(product: Product) {
     setCart((current) => {
       const existing = current.find((item) => item.id === product.id);
-      if (product.stock < 1) {\n        setMessage("This product is out of stock.");\n        return current;\n      }\n      if (existing) {
+      if (product.stock < 1) {
+        setMessage("This product is out of stock.");
+        return current;
+      }
+      if (existing) {
         if (existing.quantity >= product.stock) {
           setMessage("You cannot add more than the available stock.");
           return current;
