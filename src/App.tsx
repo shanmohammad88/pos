@@ -512,9 +512,15 @@ function ReturnsPage({ sales, returns, onProcess }: { sales: CompletedSale[]; re
   const returnedQuantity = (productId: number) => returnedForSale.reduce((sum, record) => sum + record.items.filter((item) => item.productId === productId).reduce((itemSum, item) => itemSum + item.quantity, 0), 0);
   const grossValue = selectedSale?.items.reduce((sum, item) => sum + item.price * item.quantity, 0) ?? 0;
   const refundPerUnit = selectedSale && grossValue > 0 ? selectedSale.total / grossValue : 0;
+  const invalidQuantity = selectedSale?.items.some((item) => {
+    const raw = quantities[item.id] ?? "0";
+    const quantity = Number(raw);
+    const remaining = item.quantity - returnedQuantity(item.id);
+    return raw.trim() === "" || !Number.isInteger(quantity) || quantity < 0 || quantity > remaining;
+  }) ?? false;
   const selectedItems = selectedSale?.items.map((item) => {
     const remaining = item.quantity - returnedQuantity(item.id);
-    const quantity = Math.min(remaining, Math.max(0, Math.floor(Number(quantities[item.id]) || 0)));
+    const quantity = Math.max(0, Number(quantities[item.id] ?? "0") || 0);
     return { productId: item.id, productName: item.name, quantity, unitRefund: item.price * refundPerUnit, amount: item.price * refundPerUnit * quantity, remaining };
   }).filter((item) => item.quantity > 0) ?? [];
   const refundTotal = selectedItems.reduce((sum, item) => sum + item.amount, 0);
@@ -522,6 +528,7 @@ function ReturnsPage({ sales, returns, onProcess }: { sales: CompletedSale[]; re
   function submitReturn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selectedSale) { setError("Select the original receipt first."); return; }
+    if (invalidQuantity) { setError("Return quantities must be whole numbers within the remaining quantity."); return; }
     if (!selectedItems.length) { setError("Enter a return quantity for at least one item."); return; }
     if (!reason.trim()) { setError("Enter a reason for the return."); return; }
     const createdAt = Date.now();
@@ -548,7 +555,7 @@ function ReturnsPage({ sales, returns, onProcess }: { sales: CompletedSale[]; re
             <label>Reason for return<input value={reason} onChange={(event) => setReason(event.target.value)} maxLength={160} required /></label>
             {error && <p className="form-error" role="alert">{error}</p>}
             {message && <p className="form-success" role="status">{message}</p>}
-            <button className="checkout-button" type="submit" disabled={!selectedSale || refundTotal <= 0}>Confirm return & refund</button>
+            <button className="checkout-button" type="submit" disabled={!selectedSale || selectedItems.length === 0 || invalidQuantity}>Confirm return & refund</button>
           </form>
         </section>
         <section className="content-card return-history-card">
@@ -769,7 +776,7 @@ function App() {
   }
   function processReturn(record: ReturnRecord): boolean {
     const sale = sales.find((item) => item.receiptNumber === record.originalReceipt);
-    if (!sale || !record.items.length || record.items.some((item) => !Number.isInteger(item.quantity) || item.quantity <= 0 || !Number.isFinite(item.amount) || item.amount <= 0)) return false;
+    if (!sale || !record.items.length || record.items.some((item) => !Number.isInteger(item.quantity) || item.quantity <= 0 || !Number.isFinite(item.amount) || item.amount < 0)) return false;
     for (const returned of record.items) {
       const soldItem = sale.items.find((item) => item.id === returned.productId);
       const product = products.find((item) => item.id === returned.productId);
