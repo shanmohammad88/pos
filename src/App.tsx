@@ -208,7 +208,7 @@ function BillingPage({ products, customers, onCompleteSale }: { products: Produc
               <div className="receipt-dialog">
                 <div className="receipt-actions"><strong id="receipt-title">Sale completed</strong><button onClick={() => setCompletedSale(null)} aria-label="Close receipt">×</button></div>
                 <div className="receipt-paper">
-                  <h2>MY STORE</h2><p>SALES RECEIPT</p>
+                  <h2>CHIC BY TOTO</h2><p>SALES RECEIPT</p>
                   <div className="receipt-rule" />
                   <div className="receipt-meta"><span>Receipt</span><strong>{completedSale.receiptNumber}</strong></div>
                   <div className="receipt-meta"><span>Date</span><strong>{completedSale.date}</strong></div>
@@ -483,7 +483,7 @@ function SalesHistoryPage({ sales }: { sales: CompletedSale[] }) {
           <div className="receipt-dialog">
             <div className="receipt-actions"><strong id="history-receipt-title">Saved sale</strong><button onClick={() => setSelectedSale(null)} aria-label="Close receipt">×</button></div>
             <div className="receipt-paper">
-              <h2>MY STORE</h2><p>SALES RECEIPT</p>
+              <h2>CHIC BY TOTO</h2><p>SALES RECEIPT</p>
               <div className="receipt-rule" />
               <div className="receipt-meta"><span>Receipt</span><strong>{selectedSale.receiptNumber}</strong></div>
               <div className="receipt-meta"><span>Date</span><strong>{selectedSale.date}</strong></div>
@@ -573,7 +573,7 @@ function ReturnsPage({ sales, returns, onProcess }: { sales: CompletedSale[]; re
           </tbody></table></div>
         </section>
       </div>
-      {lastReturn && <div className="receipt-overlay" role="dialog" aria-modal="true" aria-labelledby="return-confirm-title"><div className="receipt-dialog"><div className="receipt-actions"><strong id="return-confirm-title">Return completed</strong><button onClick={() => setLastReturn(null)} aria-label="Close return confirmation">×</button></div><div className="receipt-paper"><h2>MY STORE</h2><p>RETURN / REFUND RECEIPT</p><div className="receipt-rule" /><div className="receipt-meta"><span>Return ID</span><strong>{lastReturn.returnNumber}</strong></div><div className="receipt-meta"><span>Original sale</span><strong>{lastReturn.originalReceipt}</strong></div><div className="receipt-meta"><span>Date</span><strong>{lastReturn.date}</strong></div><div className="receipt-rule" />{lastReturn.items.map((item) => <div className="receipt-line" key={item.productId}><span>{item.productName} × {item.quantity}</span><strong>{formatCurrency(item.amount)}</strong></div>)}<div className="receipt-rule" /><div className="receipt-line receipt-grand-total"><span>REFUND TOTAL</span><strong>{formatCurrency(lastReturn.refundTotal)}</strong></div><div className="receipt-line"><span>Method</span><strong>{lastReturn.refundMethod}</strong></div><div className="receipt-rule" /><p className="receipt-thanks">Return recorded. Thank you.</p></div><div className="receipt-footer-actions"><button className="secondary-action" onClick={() => setLastReturn(null)}>Close</button><button className="checkout-button" onClick={() => window.print()}>Print return receipt</button></div></div></div>}
+      {lastReturn && <div className="receipt-overlay" role="dialog" aria-modal="true" aria-labelledby="return-confirm-title"><div className="receipt-dialog"><div className="receipt-actions"><strong id="return-confirm-title">Return completed</strong><button onClick={() => setLastReturn(null)} aria-label="Close return confirmation">×</button></div><div className="receipt-paper"><h2>CHIC BY TOTO</h2><p>RETURN / REFUND RECEIPT</p><div className="receipt-rule" /><div className="receipt-meta"><span>Return ID</span><strong>{lastReturn.returnNumber}</strong></div><div className="receipt-meta"><span>Original sale</span><strong>{lastReturn.originalReceipt}</strong></div><div className="receipt-meta"><span>Date</span><strong>{lastReturn.date}</strong></div><div className="receipt-rule" />{lastReturn.items.map((item) => <div className="receipt-line" key={item.productId}><span>{item.productName} × {item.quantity}</span><strong>{formatCurrency(item.amount)}</strong></div>)}<div className="receipt-rule" /><div className="receipt-line receipt-grand-total"><span>REFUND TOTAL</span><strong>{formatCurrency(lastReturn.refundTotal)}</strong></div><div className="receipt-line"><span>Method</span><strong>{lastReturn.refundMethod}</strong></div><div className="receipt-rule" /><p className="receipt-thanks">Return recorded. Thank you.</p></div><div className="receipt-footer-actions"><button className="secondary-action" onClick={() => setLastReturn(null)}>Close</button><button className="checkout-button" onClick={() => window.print()}>Print return receipt</button></div></div></div>}
     </div>
   );
 }
@@ -1020,7 +1020,7 @@ function App() {
 
         <div className="store-switcher">
           <span className="store-avatar">S</span>
-          <span><strong>My Store</strong><small>Default location</small></span>
+          <span><strong>Chic by Toto</strong><small>Store location</small></span>
           <span className="switcher-arrow">⌄</span>
         </div>
 
