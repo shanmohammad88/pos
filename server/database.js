@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
-const dataDirectory = path.resolve(currentDir, "../data");
+const dataDirectory = process.env.POS_DATA_DIR || path.resolve(currentDir, "../data");
 fs.mkdirSync(dataDirectory, { recursive: true });
 
 const databasePath = path.join(dataDirectory, "retail-pos.sqlite");
