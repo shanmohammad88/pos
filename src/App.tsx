@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 
 type Page = "Dashboard" | "Billing" | "Products" | "Inventory" | "Barcode Labels" | "Sales History" | "Settings";
 
@@ -73,7 +73,7 @@ function BillingPage() {
   const subtotal = cart.reduce((total, item) => total + item.price * item.quantity, 0);
   const itemCount = cart.reduce((total, item) => total + item.quantity, 0);
 
-  function handleSearchSubmit(event: React.FormEvent<HTMLFormElement>) {
+  function handleSearchSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const exactBarcode = sampleProducts.find((product) => product.barcode === search.trim());
     if (exactBarcode) {
