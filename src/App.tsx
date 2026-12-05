@@ -68,14 +68,20 @@ function openPrintWindow(html: string) {
     window.alert("The print window was blocked. Please allow pop-ups for this POS app and try again.");
     return;
   }
-  printWindow.onload = () => {
-    printWindow.focus();
-    printWindow.print();
-  };
+
   printWindow.onafterprint = () => printWindow.close();
   printWindow.document.open();
   printWindow.document.write(html);
   printWindow.document.close();
+
+  // Electron may not fire a second load event after document.write().
+  // Wait for the new document to render, then open the system print dialog.
+  window.setTimeout(() => {
+    if (!printWindow.closed) {
+      printWindow.focus();
+      printWindow.print();
+    }
+  }, 500);
 }
 
 function createReceiptHtml(sale: CompletedSale) {
