@@ -14,7 +14,7 @@ export function createApp({ serveFrontend = false } = {}) {
 
   app.get("/api/data", (_request, response) => {
     try {
-      response.json({ datasets: readPosData() });
+      response.json({ datasets: readPosData(), initialized: db.prepare("SELECT COUNT(*) AS count FROM pos_datasets").get().count > 0 });
     } catch (error) {
       response.status(500).json({ error: error instanceof Error ? error.message : "Could not read POS data." });
     }
