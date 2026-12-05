@@ -1,6 +1,18 @@
 import { useEffect, useState, useRef, type FormEvent } from "react";
 import JsBarcode from "jsbarcode";
 
+declare global {
+  interface Window {
+    posPrint?: {
+      print: (request: {
+        html: string;
+        printerType: "receipt" | "label";
+        pageSize: { width: number; height: number };
+      }) => Promise<{ success: boolean; printer: string }>;
+    };
+  }
+}
+
 type Page = "Dashboard" | "Billing" | "Products" | "Inventory" | "Customers" | "Barcode Labels" | "Sales History" | "Returns & Refunds" | "Expenses & Profit Reports" | "Settings";
 
 const navigation: { label: Page; icon: string; group: string }[] = [
@@ -62,26 +74,16 @@ function formatCurrency(amount: number) {
 }
 
 
-function openPrintWindow(html: string) {
-  const printWindow = window.open("", "_blank", "width=420,height=700");
-  if (!printWindow) {
-    window.alert("The print window was blocked. Please allow pop-ups for this POS app and try again.");
+async function sendToPrinter(html: string, printerType: "receipt" | "label", pageSize: { width: number; height: number }) {
+  if (!window.posPrint) {
+    window.alert("Direct background printing is available in the installed Windows POS application.");
     return;
   }
-
-  printWindow.onafterprint = () => printWindow.close();
-  printWindow.document.open();
-  printWindow.document.write(html);
-  printWindow.document.close();
-
-  // Electron may not fire a second load event after document.write().
-  // Wait for the new document to render, then open the system print dialog.
-  window.setTimeout(() => {
-    if (!printWindow.closed) {
-      printWindow.focus();
-      printWindow.print();
-    }
-  }, 500);
+  try {
+    await window.posPrint.print({ html, printerType, pageSize });
+  } catch (error) {
+    window.alert(error instanceof Error ? error.message : "Printing failed. Check the printer and try again.");
+  }
 }
 
 function createReceiptHtml(sale: CompletedSale) {
@@ -115,7 +117,7 @@ function downloadReceipt(sale: CompletedSale) {
 }
 
 function printReceipt(sale: CompletedSale) {
-  openPrintWindow(createReceiptHtml(sale));
+  void sendToPrinter(createReceiptHtml(sale), "receipt", { width: 80000, height: Math.max(120000, 70000 + sale.items.length * 9000) });
 }
 
 function BillingPage({ products, customers, onCompleteSale }: { products: Product[]; customers: Customer[]; onCompleteSale: (sale: CompletedSale) => boolean }) {
@@ -490,7 +492,7 @@ function BarcodeLabelsPage({ products }: { products: Product[] }) {
 
   function printLabelsDirectly() {
     const html = createLabelsHtml();
-    if (html) openPrintWindow(html);
+    if (html) void sendToPrinter(html, "label", { width: 31750, height: 25900 });
   }
 
   return (
