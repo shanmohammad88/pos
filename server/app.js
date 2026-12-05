@@ -1,7 +1,8 @@
 import express from "express";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { db, databaseInfo } from "./database.js";
+import fs from "node:fs";
+import { db, databaseInfo, readPosData, writePosData } from "./database.js";
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 
@@ -9,6 +10,37 @@ export function createApp({ serveFrontend = false } = {}) {
   const app = express();
   app.disable("x-powered-by");
   app.use(express.json({ limit: "1mb" }));
+
+
+  app.get("/api/data", (_request, response) => {
+    try {
+      response.json({ datasets: readPosData() });
+    } catch (error) {
+      response.status(500).json({ error: error instanceof Error ? error.message : "Could not read POS data." });
+    }
+  });
+
+  app.put("/api/data", (request, response) => {
+    try {
+      const datasets = writePosData(request.body?.datasets);
+      response.json({ status: "saved", datasets });
+    } catch (error) {
+      response.status(400).json({ error: error instanceof Error ? error.message : "Could not save POS data." });
+    }
+  });
+
+  app.get("/api/backup", async (_request, response) => {
+    try {
+      const backupPath = databaseInfo.path + ".backup";
+      await db.backup(backupPath);
+      response.download(backupPath, "CHIC-BY-TOTO-POS-SQLITE-BACKUP.sqlite", (error) => {
+        if (error) console.error("POS backup download failed:", error);
+        fs.promises.unlink(backupPath).catch(() => {});
+      });
+    } catch (error) {
+      response.status(500).json({ error: error instanceof Error ? error.message : "Could not create database backup." });
+    }
+  });
 
   app.get("/api/health", (_request, response) => {
     try {
