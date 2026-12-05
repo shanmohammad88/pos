@@ -590,9 +590,11 @@ function ReturnsPage({ sales, returns, onProcess }: { sales: CompletedSale[]; re
   const selectedItems = selectedSale?.items.map((item) => {
     const remaining = item.quantity - returnedQuantity(item.id);
     const quantity = Math.max(0, Number(quantities[item.id] ?? "0") || 0);
-    return { productId: item.id, productName: item.name, quantity, unitRefund: item.price * refundPerUnit, amount: item.price * refundPerUnit * quantity, remaining };
+    const unitRefund = fromFils(toFils(item.price * refundPerUnit));
+    const amount = fromFils(toFils(unitRefund) * quantity);
+    return { productId: item.id, productName: item.name, quantity, unitRefund, amount, remaining };
   }).filter((item) => item.quantity > 0) ?? [];
-  const refundTotal = selectedItems.reduce((sum, item) => sum + item.amount, 0);
+  const refundTotal = fromFils(selectedItems.reduce((sum, item) => sum + toFils(item.amount), 0));
 
   function submitReturn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -770,29 +772,31 @@ function ExpensesReportsPage({ sales, returns, expenses, onSaveExpense, onDelete
     const expenseTime = new Date(expense.date + "T12:00:00").getTime();
     return expenseTime >= rangeStart && expenseTime <= rangeEnd;
   }) : [];
-  const grossBillSales = rangeSales.reduce((sum, sale) => sum + sale.total, 0);
-  const refundTotal = rangeReturns.reduce((sum, record) => sum + record.refundTotal, 0);
-  const taxCollected = rangeSales.reduce((sum, sale) => sum + sale.tax, 0);
+  const grossBillSales = fromFils(rangeSales.reduce((sum, sale) => sum + toFils(sale.total), 0));
+  const refundTotal = fromFils(rangeReturns.reduce((sum, record) => sum + toFils(record.refundTotal), 0));
+  const taxCollected = fromFils(rangeSales.reduce((sum, sale) => sum + toFils(sale.tax), 0));
   const returnedTax = rangeReturns.reduce((sum, record) => {
     const originalSale = sales.find((sale) => sale.receiptNumber === record.originalReceipt);
     if (!originalSale || originalSale.total <= 0) return sum;
-    return sum + record.refundTotal * (originalSale.tax / originalSale.total);
+    return sum + (originalSale.total > 0 ? Math.round(toFils(record.refundTotal) * toFils(originalSale.tax) / toFils(originalSale.total)) : 0);
   }, 0);
-  const netRevenue = grossBillSales - refundTotal - (taxCollected - returnedTax);
-  const soldCost = rangeSales.reduce((sum, sale) => sum + sale.items.reduce((itemSum, item) => itemSum + (Number.isFinite(item.purchasePrice) && item.purchasePrice >= 0 ? item.purchasePrice * item.quantity : 0), 0), 0);
+  const returnedTaxAmount = fromFils(returnedTax);
+  const netRevenue = fromFils(toFils(grossBillSales) - toFils(refundTotal) - (toFils(taxCollected) - toFils(returnedTaxAmount)));
+  const soldCost = fromFils(rangeSales.reduce((sum, sale) => sum + sale.items.reduce((itemSum, item) => itemSum + (Number.isFinite(item.purchasePrice) && item.purchasePrice >= 0 ? toFils(item.purchasePrice) * item.quantity : 0), 0), 0));
   const returnedCost = rangeReturns.reduce((sum, record) => {
     const sale = sales.find((item) => item.receiptNumber === record.originalReceipt);
     if (!sale) return sum;
     return sum + record.items.reduce((itemSum, returned) => {
       const soldItem = sale.items.find((item) => item.id === returned.productId);
-      return itemSum + (soldItem && Number.isFinite(soldItem.purchasePrice) ? soldItem.purchasePrice * returned.quantity : 0);
+      return itemSum + (soldItem && Number.isFinite(soldItem.purchasePrice) ? toFils(soldItem.purchasePrice) * returned.quantity : 0);
     }, 0);
   }, 0);
+  const returnedCostAmount = fromFils(returnedCost);
   const hasMissingCost = rangeSales.some((sale) => sale.items.some((item) => !Number.isFinite(item.purchasePrice) || item.purchasePrice < 0));
-  const netCogs = soldCost - returnedCost;
-  const totalExpenses = rangeExpenses.reduce((sum, expense) => sum + expense.amount, 0);
-  const grossProfit = netRevenue - netCogs;
-  const netProfit = grossProfit - totalExpenses;
+  const netCogs = fromFils(toFils(soldCost) - returnedCost);
+  const totalExpenses = fromFils(rangeExpenses.reduce((sum, expense) => sum + toFils(expense.amount), 0));
+  const grossProfit = fromFils(toFils(netRevenue) - toFils(netCogs));
+  const netProfit = fromFils(toFils(grossProfit) - toFils(totalExpenses));
   const filteredExpenses = rangeExpenses.filter((expense) =>
     expense.category.toLowerCase().includes(expenseSearch.trim().toLowerCase()) ||
     expense.description.toLowerCase().includes(expenseSearch.trim().toLowerCase())
@@ -817,7 +821,7 @@ function ExpensesReportsPage({ sales, returns, expenses, onSaveExpense, onDelete
       createdAt: editingId ? (expenses.find((item) => item.id === editingId)?.createdAt ?? Date.now()) : Date.now(),
       category: form.category,
       description: form.description.trim(),
-      amount,
+      amount: fromFils(toFils(amount)),
       paymentMethod: form.paymentMethod
     };
     onSaveExpense(expense);
