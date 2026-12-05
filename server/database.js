@@ -15,6 +15,13 @@ db.pragma("foreign_keys = ON");
 db.pragma("busy_timeout = 5000");
 
 db.exec(`
+
+  CREATE TABLE IF NOT EXISTS pos_datasets (
+    dataset_key TEXT PRIMARY KEY,
+    dataset_json TEXT NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+
   CREATE TABLE IF NOT EXISTS schema_migrations (
     version INTEGER PRIMARY KEY,
     applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -148,3 +155,36 @@ export const databaseInfo = {
   journalMode: db.pragma("journal_mode", { simple: true }),
   schemaVersion: db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get().version
 };
+
+
+const allowedDatasets = ["products", "customers", "sales", "returns", "expenses", "stockMovements"];
+
+export function readPosData() {
+  const rows = db.prepare("SELECT dataset_key, dataset_json FROM pos_datasets").all();
+  const stored = Object.fromEntries(rows.map((row) => [row.dataset_key, JSON.parse(row.dataset_json)]));
+  return Object.fromEntries(allowedDatasets.map((key) => [key, Array.isArray(stored[key]) ? stored[key] : []]));
+}
+
+export function writePosData(datasets) {
+  if (!datasets || typeof datasets !== "object" || Array.isArray(datasets)) {
+    throw new TypeError("A datasets object is required.");
+  }
+  for (const key of allowedDatasets) {
+    if (!Array.isArray(datasets[key])) throw new TypeError("Dataset must be an array: " + key);
+    if (datasets[key].length > 100000) throw new RangeError("Dataset is too large: " + key);
+  }
+  const save = db.prepare(`
+    INSERT INTO pos_datasets (dataset_key, dataset_json, updated_at)
+    VALUES (?, ?, ?)
+    ON CONFLICT(dataset_key) DO UPDATE SET
+      dataset_json = excluded.dataset_json,
+      updated_at = excluded.updated_at
+  `);
+  const transaction = db.transaction(() => {
+    for (const key of allowedDatasets) save.run(key, JSON.stringify(datasets[key]), Date.now());
+  });
+  transaction();
+  return readPosData();
+}
+
+export const posDatasetKeys = allowedDatasets;
