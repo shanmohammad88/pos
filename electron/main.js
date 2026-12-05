@@ -1,6 +1,9 @@
-import { app, BrowserWindow, dialog } from "electron";
+import { app, BrowserWindow, dialog, ipcMain } from "electron";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { once } from "node:events";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 app.setName("ShanRetailPOS");
 
@@ -24,6 +27,56 @@ async function startLocalApi() {
   apiUrl = `http://127.0.0.1:${address.port}`;
 }
 
+
+ipcMain.handle("pos:print", async (event, request) => {
+  const { html, printerType, pageSize } = request ?? {};
+  if (typeof html !== "string" || html.length > 5_000_000) {
+    throw new Error("Invalid or oversized print document.");
+  }
+  if (printerType !== "receipt" && printerType !== "label") {
+    throw new Error("Unknown printer type.");
+  }
+
+  const hostWindow = BrowserWindow.fromWebContents(event.sender);
+  if (!hostWindow) throw new Error("The POS window is unavailable.");
+
+  const printers = await hostWindow.webContents.getPrintersAsync();
+  const expectedName = printerType === "receipt" ? "Epson TM-T20III" : "Zebra ZD220T";
+  const printer = printers.find((item) =>
+    (item.name || "").toLowerCase().includes(expectedName.toLowerCase())
+    || (item.displayName || "").toLowerCase().includes(expectedName.toLowerCase())
+  );
+  if (!printer) {
+    throw new Error(expectedName + " is not installed or is unavailable. Check Windows printer settings.");
+  }
+
+  const printWindow = new BrowserWindow({
+    show: false,
+    width: 500,
+    height: 700,
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true }
+  });
+
+  try {
+    await printWindow.loadURL("data:text/html;charset=utf-8," + encodeURIComponent(html));
+    await new Promise((resolve, reject) => {
+      printWindow.webContents.print({
+        silent: true,
+        printBackground: true,
+        deviceName: printer.name,
+        margins: { marginType: "none" },
+        pageSize
+      }, (success, failureReason) => {
+        if (success) resolve();
+        else reject(new Error(failureReason || "Windows could not print the document."));
+      });
+    });
+    return { success: true, printer: printer.displayName || printer.name };
+  } finally {
+    if (!printWindow.isDestroyed()) printWindow.close();
+  }
+});
+
 function createWindow() {
   const window = new BrowserWindow({
     width: 1366,
@@ -34,6 +87,7 @@ function createWindow() {
     autoHideMenuBar: true,
     backgroundColor: "#f7f8fa",
     webPreferences: {
+      preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true
