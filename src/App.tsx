@@ -246,7 +246,7 @@ function BillingPage({ products, customers, onCompleteSale }: { products: Produc
               setCustomerIdInput("");
               setMessage("");
             }}>Complete sale <span>→</span></button>
-            <p className="payment-note">Completed bills are saved in this browser and can be reviewed in Sales History.</p>
+            <p className="payment-note">Completed bills are saved in the local SQLite database and can be reviewed in Sales History.</p>
           </div>
           {completedSale && (
             <div className="receipt-overlay" role="dialog" aria-modal="true" aria-labelledby="receipt-title">
@@ -967,72 +967,84 @@ function App() {
     return [];
   });
   const [backupMessage, setBackupMessage] = useState("");
-  function downloadDataBackup() {
+  const [databaseReady, setDatabaseReady] = useState(false);
+  const saveQueue = useRef<Promise<void>>(Promise.resolve());
+
+  useEffect(() => {
+    let cancelled = false;
+    async function connectDatabase() {
+      try {
+        const response = await fetch("/api/data");
+        if (!response.ok) throw new Error("SQLite service is unavailable.");
+        const result = await response.json() as { datasets: { products: Product[]; customers: Customer[]; sales: CompletedSale[]; returns: ReturnRecord[]; expenses: ExpenseRecord[]; stockMovements: StockMovement[] } };
+        const stored = result.datasets;
+        const hasStoredData = Object.values(stored).some((items) => Array.isArray(items) && items.length > 0);
+        if (cancelled) return;
+        if (hasStoredData) {
+          setProducts(stored.products ?? []);
+          setCustomers(stored.customers ?? []);
+          setSales(stored.sales ?? []);
+          setReturns(stored.returns ?? []);
+          setExpenses(stored.expenses ?? []);
+          setStockMovements(stored.stockMovements ?? []);
+        } else {
+          const initialData = {
+            products, customers, sales, returns, expenses, stockMovements
+          };
+          const saveResponse = await fetch("/api/data", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ datasets: initialData })
+          });
+          if (!saveResponse.ok) throw new Error("Could not initialize SQLite data.");
+        }
+        if (!cancelled) setDatabaseReady(true);
+      } catch (error) {
+        if (!cancelled) setBackupMessage(error instanceof Error ? error.message : "Could not connect to the local database.");
+      }
+    }
+    void connectDatabase();
+    return () => { cancelled = true; };
+  // Connect once; initial state is used only to import an empty database.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!databaseReady) return;
+    const datasets = { products, customers, sales, returns, expenses, stockMovements };
+    const timer = window.setTimeout(() => {
+      saveQueue.current = saveQueue.current.then(async () => {
+        const response = await fetch("/api/data", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ datasets })
+        });
+        if (!response.ok) throw new Error("SQLite save failed.");
+      }).catch((error) => {
+        setBackupMessage(error instanceof Error ? error.message : "Could not save POS data.");
+      });
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [databaseReady, products, customers, sales, returns, expenses, stockMovements]);
+
+  async function downloadDataBackup() {
     try {
-      const backup = {
-        backupFormat: "chic-by-toto-pos-backup",
-        schemaVersion: 1,
-        storeName: "CHIC BY TOTO",
-        currency: "KWD",
-        currencyMinorUnit: "fils",
-        minorUnitsPerCurrencyUnit: 1000,
-        createdAt: new Date().toISOString(),
-        datasets: {
-          products,
-          customers,
-          sales,
-          returns,
-          expenses,
-          stockMovements,
-        },
-        recordCounts: {
-          products: products.length,
-          customers: customers.length,
-          sales: sales.length,
-          returns: returns.length,
-          expenses: expenses.length,
-          stockMovements: stockMovements.length,
-        },
-      };
-      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json;charset=utf-8" });
+      const response = await fetch("/api/backup");
+      if (!response.ok) throw new Error("The database backup could not be created.");
+      const blob = await response.blob();
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
-      const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
       link.href = url;
-      link.download = `CHIC-BY-TOTO-POS-BACKUP-${timestamp}.json`;
+      link.download = "CHIC-BY-TOTO-POS-SQLITE-BACKUP.sqlite";
       document.body.appendChild(link);
       link.click();
-      document.body.removeChild(link);
+      link.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      setBackupMessage("Backup downloaded. Keep this JSON file somewhere safe. Your existing POS data has not been changed.");
-    } catch {
-      setBackupMessage("Backup could not be created. Your existing POS data has not been changed.");
+      setBackupMessage("SQLite database backup downloaded successfully.");
+    } catch (error) {
+      setBackupMessage(error instanceof Error ? error.message : "Backup could not be created.");
     }
   }
-  useEffect(() => {
-    try { localStorage.setItem("retail-pos-products-v1", JSON.stringify(products)); }
-    catch { /* The current session still works if browser storage is unavailable. */ }
-  }, [products]);
-  useEffect(() => {
-    try { localStorage.setItem("retail-pos-movements-v1", JSON.stringify(stockMovements)); }
-    catch { /* The current session still works if browser storage is unavailable. */ }
-  }, [stockMovements]);
-  useEffect(() => {
-    try { localStorage.setItem("retail-pos-sales-v1", JSON.stringify(sales)); }
-    catch { /* The current session still works if browser storage is unavailable. */ }
-  }, [sales]);
-  useEffect(() => {
-    try { localStorage.setItem("retail-pos-customers-v1", JSON.stringify(customers)); }
-    catch { /* The current session still works if browser storage is unavailable. */ }
-  }, [customers]);
-  useEffect(() => {
-    try { localStorage.setItem("retail-pos-returns-v1", JSON.stringify(returns)); }
-    catch { /* The current session still works if browser storage is unavailable. */ }
-  }, [returns]);
-  useEffect(() => {
-    try { localStorage.setItem("retail-pos-expenses-v1", JSON.stringify(expenses)); }
-    catch { /* The current session still works if browser storage is unavailable. */ }
-  }, [expenses]);
   function saveProduct(product: Product) {
     setProducts((current) => current.some((item) => item.id === product.id)
       ? current.map((item) => item.id === product.id ? product : item)
@@ -1237,10 +1249,10 @@ function App() {
               </div>
               <section className="content-card" style={{ maxWidth: 760, padding: 24 }}>
                 <div className="card-heading">
-                  <div><h2>Data backup</h2><p>Download a copy of all current POS records before the database migration.</p></div>
+                  <div><h2>Data backup</h2><p>Create a consistent backup of the live SQLite database.</p></div>
                 </div>
                 <p style={{ color: "var(--muted, #64748b)", lineHeight: 1.6, margin: "18px 0" }}>
-                  This backup includes products, customers, completed sales, returns, expenses and stock movements. It also records the KWD currency setting and backup date.
+                  Your products, customers, sales, returns, expenses and stock movements are stored in the local SQLite database. Download a database backup whenever needed.
                 </p>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12, margin: "18px 0 22px" }}>
                   {[
@@ -1258,11 +1270,11 @@ function App() {
                   ))}
                 </div>
                 <button type="button" onClick={downloadDataBackup} style={{ background: "#172554", color: "#fff", border: 0, borderRadius: 8, padding: "12px 18px", fontWeight: 600, cursor: "pointer" }}>
-                  Download POS backup
+                  Download database backup
                 </button>
                 {backupMessage && <p role="status" style={{ marginTop: 14, lineHeight: 1.5 }}>{backupMessage}</p>}
                 <p style={{ color: "var(--muted, #64748b)", fontSize: 12, lineHeight: 1.5, marginTop: 18 }}>
-                  Important: downloading a backup does not delete, move or modify your existing records. Keep the downloaded file safe.
+                  Keep backup files on a separate drive or secure cloud storage. Do not delete the live database folder while the POS is running.
                 </p>
               </section>
             </>
