@@ -421,9 +421,25 @@ function BarcodeLabelsPage({ products }: { products: Product[] }) {
   const totalLabels = selected.reduce((sum, product) => sum + (copies[product.id] ?? 0), 0);
   const labels = selected.flatMap((product) => Array.from({ length: Math.min(copies[product.id] ?? 0, 500) }, (_, index) => ({ product, key: product.id + "-" + index })));
 
+  function downloadLabels() {
+    const printLabels = Array.from(document.querySelectorAll(".barcode-print-label"));
+    if (printLabels.length === 0) return;
+    const labelMarkup = printLabels.map((label) => label.outerHTML).join("");
+    const html = '<!doctype html><html><head><meta charset="utf-8"><title>Chic by Toto barcode labels</title><style>@page{size:31.75mm 25.9mm;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0}.barcode-label{width:31.75mm;height:25.9mm;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:space-around;padding:1mm;font-family:Arial,sans-serif;background:#fff;color:#111;page-break-after:always;break-after:page}.barcode-label-name{width:100%;font-size:7pt;font-weight:700;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.barcode-graphic{display:block;width:100%;max-height:14mm}.barcode-label-price{font-size:7pt;font-weight:700;text-align:center}@media screen{body{padding:12px;background:#eee}.barcode-label{margin:0 auto 12px;box-shadow:0 1px 5px #999}}</style></head><body>' + labelMarkup + '</body></html>';
+    const file = new Blob([html], { type: "text/html;charset=utf-8" });
+    const url = URL.createObjectURL(file);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "CHIC-BY-TOTO-BARCODE-LABELS.html";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
+
   return (
     <div className="barcode-labels-page">
-      <div className="page-heading"><div><p className="eyebrow">PRINTING TOOLS</p><h1>Barcode labels</h1><p className="page-subtitle">Select products and print product stickers on your Zebra label printer.</p></div><span className="date-chip">32 × 25 mm</span></div>
+      <div className="page-heading"><div><p className="eyebrow">PRINTING TOOLS</p><h1>Barcode labels</h1><p className="page-subtitle">Select products and print product stickers on your Zebra label printer.</p></div><span className="date-chip">31.75 × 25.9 mm</span></div>
       <div className="barcode-labels-layout">
         <section className="content-card barcode-selection-card">
           <div className="card-heading"><div><h2>Select products</h2><p>Enter how many labels you need for each item.</p></div></div>
@@ -435,15 +451,15 @@ function BarcodeLabelsPage({ products }: { products: Product[] }) {
             </div>)}
             {filtered.length === 0 && <div className="inventory-empty">No matching products found.</div>}
           </div>
-          <div className="barcode-print-summary"><span>{selected.length} products · {totalLabels} labels</span><button className="checkout-button" type="button" disabled={totalLabels === 0} onClick={() => window.print()}>Print labels <span>→</span></button></div>
+          <div className="barcode-print-summary"><span>{selected.length} products · {totalLabels} labels</span><div className="barcode-output-actions"><button className="secondary-action" type="button" disabled={totalLabels === 0} onClick={downloadLabels}>Download labels</button><button className="checkout-button" type="button" disabled={totalLabels === 0} onClick={() => window.print()}>Print directly <span>→</span></button></div></div>
         </section>
         <section className="content-card barcode-instructions-card">
           <div className="card-heading"><div><h2>Printer setup</h2><p>Recommended settings for your Zebra printer.</p></div></div>
-          <div className="printer-setting"><span>Label width</span><strong>32 mm</strong></div>
-          <div className="printer-setting"><span>Label height</span><strong>25 mm</strong></div>
+          <div className="printer-setting"><span>Label width</span><strong>31.75 mm</strong></div>
+          <div className="printer-setting"><span>Label height</span><strong>25.9 mm</strong></div>
           <div className="printer-setting"><span>Gap between labels</span><strong>3.18 mm</strong></div>
           <div className="printer-setting"><span>Barcode type</span><strong>Code 128</strong></div>
-          <div className="printer-help"><strong>Before printing</strong><ol><li>In Zebra driver, create a custom label size of 32 × 25 mm.</li><li>Choose labels with gaps (web sensing).</li><li>Set the print method to match your label roll and ribbon.</li><li>Calibrate the printer after loading this label roll.</li><li>In the print dialog, select the Zebra printer and 100% scale. Disable headers and footers.</li></ol></div>
+          <div className="printer-help"><strong>Before printing</strong><ol><li>In Zebra driver, create a custom label size of 31.75 × 25.9 mm.</li><li>Choose labels with gaps (web sensing).</li><li>Set the print method to match your label roll and ribbon.</li><li>Calibrate the printer after loading this label roll.</li><li>In the print dialog, select the Zebra printer and 100% scale. Disable headers and footers.</li></ol></div>
           <p className="printer-note">The 3.18 mm gap is the physical space between labels. It is configured in the printer/media setup, not added to the 32 × 25 mm artwork.</p>
         </section>
       </div>
