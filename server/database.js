@@ -159,10 +159,43 @@ export const databaseInfo = {
 
 const allowedDatasets = ["products", "customers", "sales", "returns", "expenses", "stockMovements"];
 
+function convertMoneyFields(datasetKey, records, direction) {
+  const moneyFields = {
+    products: ["price", "purchasePrice"],
+    sales: ["subtotal", "discount", "tax", "total", "amountReceived", "change"],
+    expenses: ["amount"],
+    returns: ["refundTotal"]
+  };
+  const convert = (value) => direction === "toFils"
+    ? (Number.isFinite(Number(value)) ? Math.round(Number(value) * 1000) : 0)
+    : Number(value) / 1000;
+  return records.map((record) => {
+    const copy = { ...record };
+    for (const field of moneyFields[datasetKey] ?? []) {
+      if (copy[field] !== undefined) copy[field] = convert(copy[field]);
+    }
+    if (datasetKey === "sales" && Array.isArray(copy.items)) {
+      copy.items = copy.items.map((item) => ({
+        ...item,
+        price: convert(item.price),
+        purchasePrice: convert(item.purchasePrice ?? 0)
+      }));
+    }
+    if (datasetKey === "returns" && Array.isArray(copy.items)) {
+      copy.items = copy.items.map((item) => ({
+        ...item,
+        unitRefund: convert(item.unitRefund),
+        amount: convert(item.amount)
+      }));
+    }
+    return copy;
+  });
+}
+
 export function readPosData() {
   const rows = db.prepare("SELECT dataset_key, dataset_json FROM pos_datasets").all();
   const stored = Object.fromEntries(rows.map((row) => [row.dataset_key, JSON.parse(row.dataset_json)]));
-  return Object.fromEntries(allowedDatasets.map((key) => [key, Array.isArray(stored[key]) ? stored[key] : []]));
+  return Object.fromEntries(allowedDatasets.map((key) => [key, Array.isArray(stored[key]) ? convertMoneyFields(key, stored[key], "fromFils") : []]));
 }
 
 export function writePosData(datasets) {
@@ -181,7 +214,7 @@ export function writePosData(datasets) {
       updated_at = excluded.updated_at
   `);
   const transaction = db.transaction(() => {
-    for (const key of allowedDatasets) save.run(key, JSON.stringify(datasets[key]), Date.now());
+    for (const key of allowedDatasets) save.run(key, JSON.stringify(convertMoneyFields(key, datasets[key], "toFils")), Date.now());
   });
   transaction();
   return readPosData();
