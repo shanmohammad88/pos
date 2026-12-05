@@ -31,11 +31,12 @@ export function createApp({ serveFrontend = false } = {}) {
 
   app.get("/api/backup", async (_request, response) => {
     try {
-      const backupPath = databaseInfo.path + ".backup";
+      const backupDirectory = path.join(path.dirname(databaseInfo.path), "Backups");
+      fs.mkdirSync(backupDirectory, { recursive: true });
+      const backupPath = path.join(backupDirectory, "CHIC-BY-TOTO-POS-" + new Date().toISOString().replace(/[:.]/g, "-") + ".sqlite");
       await db.backup(backupPath);
       response.download(backupPath, "CHIC-BY-TOTO-POS-SQLITE-BACKUP.sqlite", (error) => {
         if (error) console.error("POS backup download failed:", error);
-        fs.promises.unlink(backupPath).catch(() => {});
       });
     } catch (error) {
       response.status(500).json({ error: error instanceof Error ? error.message : "Could not create database backup." });
