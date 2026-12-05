@@ -966,6 +966,49 @@ function App() {
     } catch { /* Start with an empty movement log if saved data cannot be read. */ }
     return [];
   });
+  const [backupMessage, setBackupMessage] = useState("");
+  function downloadDataBackup() {
+    try {
+      const backup = {
+        backupFormat: "chic-by-toto-pos-backup",
+        schemaVersion: 1,
+        storeName: "CHIC BY TOTO",
+        currency: "KWD",
+        currencyMinorUnit: "fils",
+        minorUnitsPerCurrencyUnit: 1000,
+        createdAt: new Date().toISOString(),
+        datasets: {
+          products,
+          customers,
+          sales,
+          returns,
+          expenses,
+          stockMovements,
+        },
+        recordCounts: {
+          products: products.length,
+          customers: customers.length,
+          sales: sales.length,
+          returns: returns.length,
+          expenses: expenses.length,
+          stockMovements: stockMovements.length,
+        },
+      };
+      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
+      link.href = url;
+      link.download = `CHIC-BY-TOTO-POS-BACKUP-${timestamp}.json`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setBackupMessage("Backup downloaded. Keep this JSON file somewhere safe. Your existing POS data has not been changed.");
+    } catch {
+      setBackupMessage("Backup could not be created. Your existing POS data has not been changed.");
+    }
+  }
   useEffect(() => {
     try { localStorage.setItem("retail-pos-products-v1", JSON.stringify(products)); }
     catch { /* The current session still works if browser storage is unavailable. */ }
@@ -1186,6 +1229,42 @@ function App() {
                   <button className="quick-action" onClick={() => setActivePage("Barcode Labels")}><span className="quick-icon label-icon">▥</span><span><strong>Print labels</strong><small>Prepare barcode stickers</small></span><span className="setup-arrow">›</span></button>
                 </section>
               </div>
+            </>
+          ) : activePage === "Settings" ? (
+            <>
+              <div className="page-heading">
+                <div><p className="eyebrow">SYSTEM</p><h1>Settings</h1><p className="page-subtitle">Store configuration and data protection.</p></div>
+              </div>
+              <section className="content-card" style={{ maxWidth: 760, padding: 24 }}>
+                <div className="card-heading">
+                  <div><h2>Data backup</h2><p>Download a copy of all current POS records before the database migration.</p></div>
+                </div>
+                <p style={{ color: "var(--muted, #64748b)", lineHeight: 1.6, margin: "18px 0" }}>
+                  This backup includes products, customers, completed sales, returns, expenses and stock movements. It also records the KWD currency setting and backup date.
+                </p>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12, margin: "18px 0 22px" }}>
+                  {[
+                    ["Products", products.length],
+                    ["Customers", customers.length],
+                    ["Sales", sales.length],
+                    ["Returns", returns.length],
+                    ["Expenses", expenses.length],
+                    ["Stock movements", stockMovements.length],
+                  ].map(([label, count]) => (
+                    <div key={label} style={{ background: "var(--surface-muted, #f8fafc)", border: "1px solid var(--border, #e2e8f0)", borderRadius: 10, padding: 14 }}>
+                      <div style={{ color: "var(--muted, #64748b)", fontSize: 12 }}>{label}</div>
+                      <strong style={{ display: "block", fontSize: 22, marginTop: 5 }}>{count}</strong>
+                    </div>
+                  ))}
+                </div>
+                <button type="button" onClick={downloadDataBackup} style={{ background: "#172554", color: "#fff", border: 0, borderRadius: 8, padding: "12px 18px", fontWeight: 600, cursor: "pointer" }}>
+                  Download POS backup
+                </button>
+                {backupMessage && <p role="status" style={{ marginTop: 14, lineHeight: 1.5 }}>{backupMessage}</p>}
+                <p style={{ color: "var(--muted, #64748b)", fontSize: 12, lineHeight: 1.5, marginTop: 18 }}>
+                  Important: downloading a backup does not delete, move or modify your existing records. Keep the downloaded file safe.
+                </p>
+              </section>
             </>
           ) : (
             <div className="page-heading">
