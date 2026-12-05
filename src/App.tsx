@@ -42,6 +42,15 @@ type ExpenseRecord = { id: number; date: string; createdAt: number; category: st
 const SHOP_CURRENCY = "KWD";
 const SHOP_LOCALE = "en-KW";
 
+// KWD has 1,000 fils per dinar. Keep billing arithmetic in whole fils.
+function toFils(amount: number): number {
+  return Number.isFinite(amount) ? Math.round((amount + Number.EPSILON) * 1000) : 0;
+}
+
+function fromFils(fils: number): number {
+  return fils / 1000;
+}
+
 function formatCurrency(amount: number) {
   return new Intl.NumberFormat(SHOP_LOCALE, {
     style: "currency",
@@ -49,7 +58,7 @@ function formatCurrency(amount: number) {
     currencyDisplay: "code",
     minimumFractionDigits: 3,
     maximumFractionDigits: 3,
-  }).format(amount);
+  }).format(fromFils(toFils(amount)));
 }
 
 
@@ -58,7 +67,7 @@ function downloadReceipt(sale: CompletedSale) {
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
   })[character] ?? character);
   const rows = sale.items.map((item) =>
-    `<tr><td>${escapeHtml(item.name)} × ${item.quantity}</td><td>${formatCurrency(item.price * item.quantity)}</td></tr>`
+    `<tr><td>${escapeHtml(item.name)} × ${item.quantity}</td><td>${formatCurrency(fromFils(toFils(item.price) * item.quantity))}</td></tr>`
   ).join("");
   const customerRows = sale.customerId
     ? `<p><span>Customer</span><strong>${escapeHtml(sale.customerName ?? "")}</strong></p><p><span>Phone</span><strong>${escapeHtml(sale.customerPhone ?? "")}</strong></p>`
@@ -126,14 +135,22 @@ function BillingPage({ products, customers, onCompleteSale }: { products: Produc
       .filter((item) => item.quantity > 0 && item.quantity <= item.stock));
   }
 
-  const subtotal = cart.reduce((total, item) => total + item.price * item.quantity, 0);
+  const subtotalFils = cart.reduce((sum, item) => sum + toFils(item.price) * item.quantity, 0);
   const itemCount = cart.reduce((total, item) => total + item.quantity, 0);
-  const discount = Math.min(subtotal, Math.max(0, Number(discountInput) || 0));
-  const taxRate = Math.min(100, Math.max(0, Number(taxRateInput) || 0));
-  const tax = (subtotal - discount) * taxRate / 100;
-  const total = subtotal - discount + tax;
-  const amountReceived = paymentMethod === "Cash" ? Math.max(0, Number(amountReceivedInput) || 0) : total;
-  const changeDue = Math.max(0, amountReceived - total);
+  const discountInputFils = Math.max(0, toFils(Number(discountInput) || 0));
+  const discountFils = Math.min(subtotalFils, discountInputFils);
+  const taxRateMilliPercent = Math.round(Math.min(100, Math.max(0, Number(taxRateInput) || 0)) * 1000);
+  const taxableFils = subtotalFils - discountFils;
+  const taxFils = Math.round(taxableFils * taxRateMilliPercent / 100000);
+  const totalFils = taxableFils + taxFils;
+  const amountReceivedFils = paymentMethod === "Cash" ? Math.max(0, toFils(Number(amountReceivedInput) || 0)) : totalFils;
+  const changeFils = Math.max(0, amountReceivedFils - totalFils);
+  const subtotal = fromFils(subtotalFils);
+  const discount = fromFils(discountFils);
+  const tax = fromFils(taxFils);
+  const total = fromFils(totalFils);
+  const amountReceived = fromFils(amountReceivedFils);
+  const changeDue = fromFils(changeFils);
 
   function handleSearchSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
