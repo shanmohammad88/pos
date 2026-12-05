@@ -52,6 +52,34 @@ function formatCurrency(amount: number) {
   }).format(amount);
 }
 
+
+function downloadReceipt(sale: CompletedSale) {
+  const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  })[character] ?? character);
+  const rows = sale.items.map((item) =>
+    `<tr><td>${escapeHtml(item.name)} × ${item.quantity}</td><td>${formatCurrency(item.price * item.quantity)}</td></tr>`
+  ).join("");
+  const customerRows = sale.customerId
+    ? `<p><span>Customer</span><strong>${escapeHtml(sale.customerName ?? "")}</strong></p><p><span>Phone</span><strong>${escapeHtml(sale.customerPhone ?? "")}</strong></p>`
+    : "";
+  const cashRows = sale.paymentMethod === "Cash"
+    ? `<p><span>Cash received</span><strong>${formatCurrency(sale.amountReceived)}</strong></p><p><span>Change</span><strong>${formatCurrency(sale.change)}</strong></p>`
+    : "";
+  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Receipt ${escapeHtml(sale.receiptNumber)}</title><style>
+    *{box-sizing:border-box}body{margin:0;padding:16px;font:12px/1.45 Arial,sans-serif;color:#222}.receipt{width:72mm;max-width:100%;margin:0 auto}h1,p{text-align:center}h1{font-size:18px;margin:0 0 4px} .subtitle{margin:0 0 14px;font-size:11px} .rule{border-top:1px dashed #777;margin:10px 0}p{display:flex;justify-content:space-between;gap:8px;text-align:left;margin:7px 0}p span{color:#555}p strong{text-align:right}table{width:100%;border-collapse:collapse}td{padding:5px 0;vertical-align:top}td:last-child{text-align:right;white-space:nowrap}.total{font-size:14px;font-weight:bold;border-top:1px solid #222;padding-top:8px}.thanks{text-align:center;display:block;margin-top:16px;font-weight:bold}@media print{body{padding:0}.receipt{width:72mm}}
+    </style></head><body><main class="receipt"><h1>CHIC BY TOTO</h1><div class="subtitle">SALES RECEIPT</div><div class="rule"></div><p><span>Receipt</span><strong>${escapeHtml(sale.receiptNumber)}</strong></p><p><span>Date</span><strong>${escapeHtml(sale.date)}</strong></p>${customerRows}<div class="rule"></div><table><tbody>${rows}</tbody></table><div class="rule"></div><p><span>Subtotal</span><strong>${formatCurrency(sale.subtotal)}</strong></p><p><span>Discount</span><strong>-${formatCurrency(sale.discount)}</strong></p><p><span>Tax</span><strong>${formatCurrency(sale.tax)}</strong></p><p class="total"><span>TOTAL</span><strong>${formatCurrency(sale.total)}</strong></p><p><span>Payment</span><strong>${escapeHtml(sale.paymentMethod)}</strong></p>${cashRows}<div class="rule"></div><div class="thanks">Thank you for shopping!</div></main></body></html>`;
+  const file = new Blob([html], { type: "text/html;charset=utf-8" });
+  const url = URL.createObjectURL(file);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `CHIC-BY-TOTO-${sale.receiptNumber}.html`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
 function BillingPage({ products, customers, onCompleteSale }: { products: Product[]; customers: Customer[]; onCompleteSale: (sale: CompletedSale) => boolean }) {
   const [search, setSearch] = useState("");
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -224,7 +252,7 @@ function BillingPage({ products, customers, onCompleteSale }: { products: Produc
                   {completedSale.paymentMethod === "Cash" && <><div className="receipt-line"><span>Cash received</span><strong>{formatCurrency(completedSale.amountReceived)}</strong></div><div className="receipt-line"><span>Change</span><strong>{formatCurrency(completedSale.change)}</strong></div></>}
                   <div className="receipt-rule" /><p className="receipt-thanks">Thank you for shopping!</p>
                 </div>
-                <div className="receipt-footer-actions"><button className="secondary-action" onClick={() => setCompletedSale(null)}>New sale</button><button className="checkout-button" onClick={() => window.print()}>Print receipt</button></div>
+                <div className="receipt-footer-actions"><button className="secondary-action" onClick={() => downloadReceipt(completedSale)}>Download receipt</button><button className="checkout-button" onClick={() => window.print()}>Print receipt</button></div><button className="receipt-close-action" onClick={() => setCompletedSale(null)}>New sale</button>
               </div>
             </div>
           )}
@@ -499,7 +527,7 @@ function SalesHistoryPage({ sales }: { sales: CompletedSale[] }) {
               {selectedSale.paymentMethod === "Cash" && <><div className="receipt-line"><span>Cash received</span><strong>{formatCurrency(selectedSale.amountReceived)}</strong></div><div className="receipt-line"><span>Change</span><strong>{formatCurrency(selectedSale.change)}</strong></div></>}
               <div className="receipt-rule" /><p className="receipt-thanks">Thank you for shopping!</p>
             </div>
-            <div className="receipt-footer-actions"><button className="secondary-action" onClick={() => setSelectedSale(null)}>Close</button><button className="checkout-button" onClick={() => window.print()}>Print receipt</button></div>
+            <div className="receipt-footer-actions"><button className="secondary-action" onClick={() => downloadReceipt(selectedSale)}>Download receipt</button><button className="checkout-button" onClick={() => window.print()}>Print receipt</button></div><button className="receipt-close-action" onClick={() => setSelectedSale(null)}>Close</button>
           </div>
         </div>
       )}
