@@ -10,7 +10,7 @@ let apiUrl;
 async function startLocalApi() {
   // Set this before importing the database module so the database is stored
   // outside the installed application directory and survives app updates.
-  process.env.POS_DATA_DIR = path.join(app.getPath("userData"), "data");
+  process.env.POS_DATA_DIR = path.join(app.getPath("documents"), "CHIC BY TOTO POS Data");
 
   const { createApp } = await import("../server/app.js");
   const apiPort = app.isPackaged ? 0 : Number(process.env.POS_API_PORT || 3001);
