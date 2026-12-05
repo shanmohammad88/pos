@@ -62,7 +62,23 @@ function formatCurrency(amount: number) {
 }
 
 
-function downloadReceipt(sale: CompletedSale) {
+function openPrintWindow(html: string) {
+  const printWindow = window.open("", "_blank", "width=420,height=700");
+  if (!printWindow) {
+    window.alert("The print window was blocked. Please allow pop-ups for this POS app and try again.");
+    return;
+  }
+  printWindow.onload = () => {
+    printWindow.focus();
+    printWindow.print();
+  };
+  printWindow.onafterprint = () => printWindow.close();
+  printWindow.document.open();
+  printWindow.document.write(html);
+  printWindow.document.close();
+}
+
+function createReceiptHtml(sale: CompletedSale) {
   const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (character) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
   })[character] ?? character);
@@ -75,10 +91,13 @@ function downloadReceipt(sale: CompletedSale) {
   const cashRows = sale.paymentMethod === "Cash"
     ? `<p><span>Cash received</span><strong>${formatCurrency(sale.amountReceived)}</strong></p><p><span>Change</span><strong>${formatCurrency(sale.change)}</strong></p>`
     : "";
-  const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Receipt ${escapeHtml(sale.receiptNumber)}</title><style>
-    *{box-sizing:border-box}body{margin:0;padding:16px;font:12px/1.45 Arial,sans-serif;color:#222}.receipt{width:72mm;max-width:100%;margin:0 auto}h1,p{text-align:center}h1{font-size:18px;margin:0 0 4px} .subtitle{margin:0 0 14px;font-size:11px} .rule{border-top:1px dashed #777;margin:10px 0}p{display:flex;justify-content:space-between;gap:8px;text-align:left;margin:7px 0}p span{color:#555}p strong{text-align:right}table{width:100%;border-collapse:collapse}td{padding:5px 0;vertical-align:top}td:last-child{text-align:right;white-space:nowrap}.total{font-size:14px;font-weight:bold;border-top:1px solid #222;padding-top:8px}.thanks{text-align:center;display:block;margin-top:16px;font-weight:bold}@media print{body{padding:0}.receipt{width:72mm}}
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Receipt ${escapeHtml(sale.receiptNumber)}</title><style>
+    *{box-sizing:border-box}body{margin:0;padding:16px;font:12px/1.45 Arial,sans-serif;color:#222}.receipt{width:72mm;max-width:100%;margin:0 auto}h1,p{text-align:center}h1{font-size:18px;margin:0 0 4px}.subtitle{margin:0 0 14px;font-size:11px}.rule{border-top:1px dashed #777;margin:10px 0}p{display:flex;justify-content:space-between;gap:8px;text-align:left;margin:7px 0}p span{color:#555}p strong{text-align:right}table{width:100%;border-collapse:collapse}td{padding:5px 0;vertical-align:top}td:last-child{text-align:right;white-space:nowrap}.total{font-size:14px;font-weight:bold;border-top:1px solid #222;padding-top:8px}.thanks{text-align:center;display:block;margin-top:16px;font-weight:bold}@media print{html,body{width:80mm;margin:0;padding:0}.receipt{width:72mm;margin:0 auto}}
     </style></head><body><main class="receipt"><h1>CHIC BY TOTO</h1><div class="subtitle">SALES RECEIPT</div><div class="rule"></div><p><span>Receipt</span><strong>${escapeHtml(sale.receiptNumber)}</strong></p><p><span>Date</span><strong>${escapeHtml(sale.date)}</strong></p>${customerRows}<div class="rule"></div><table><tbody>${rows}</tbody></table><div class="rule"></div><p><span>Subtotal</span><strong>${formatCurrency(sale.subtotal)}</strong></p><p><span>Discount</span><strong>-${formatCurrency(sale.discount)}</strong></p><p><span>Tax</span><strong>${formatCurrency(sale.tax)}</strong></p><p class="total"><span>TOTAL</span><strong>${formatCurrency(sale.total)}</strong></p><p><span>Payment</span><strong>${escapeHtml(sale.paymentMethod)}</strong></p>${cashRows}<div class="rule"></div><div class="thanks">Thank you for shopping!</div></main></body></html>`;
-  const file = new Blob([html], { type: "text/html;charset=utf-8" });
+}
+
+function downloadReceipt(sale: CompletedSale) {
+  const file = new Blob([createReceiptHtml(sale)], { type: "text/html;charset=utf-8" });
   const url = URL.createObjectURL(file);
   const link = document.createElement("a");
   link.href = url;
@@ -87,6 +106,10 @@ function downloadReceipt(sale: CompletedSale) {
   link.click();
   link.remove();
   URL.revokeObjectURL(url);
+}
+
+function printReceipt(sale: CompletedSale) {
+  openPrintWindow(createReceiptHtml(sale));
 }
 
 function BillingPage({ products, customers, onCompleteSale }: { products: Product[]; customers: Customer[]; onCompleteSale: (sale: CompletedSale) => boolean }) {
@@ -269,7 +292,7 @@ function BillingPage({ products, customers, onCompleteSale }: { products: Produc
                   {completedSale.paymentMethod === "Cash" && <><div className="receipt-line"><span>Cash received</span><strong>{formatCurrency(completedSale.amountReceived)}</strong></div><div className="receipt-line"><span>Change</span><strong>{formatCurrency(completedSale.change)}</strong></div></>}
                   <div className="receipt-rule" /><p className="receipt-thanks">Thank you for shopping!</p>
                 </div>
-                <div className="receipt-footer-actions"><button className="secondary-action" onClick={() => downloadReceipt(completedSale)}>Download receipt</button><button className="checkout-button" onClick={() => window.print()}>Print receipt</button></div><button className="receipt-close-action" onClick={() => setCompletedSale(null)}>New sale</button>
+                <div className="receipt-footer-actions"><button className="secondary-action" onClick={() => downloadReceipt(completedSale)}>Download receipt</button><button className="checkout-button" onClick={() => printReceipt(completedSale)}>Print receipt</button></div><button className="receipt-close-action" onClick={() => setCompletedSale(null)}>New sale</button>
               </div>
             </div>
           )}
@@ -438,11 +461,16 @@ function BarcodeLabelsPage({ products }: { products: Product[] }) {
   const totalLabels = selected.reduce((sum, product) => sum + (copies[product.id] ?? 0), 0);
   const labels = selected.flatMap((product) => Array.from({ length: Math.min(copies[product.id] ?? 0, 500) }, (_, index) => ({ product, key: product.id + "-" + index })));
 
-  function downloadLabels() {
+  function createLabelsHtml() {
     const printLabels = Array.from(document.querySelectorAll(".barcode-print-label"));
-    if (printLabels.length === 0) return;
+    if (printLabels.length === 0) return null;
     const labelMarkup = printLabels.map((label) => label.outerHTML).join("");
-    const html = '<!doctype html><html><head><meta charset="utf-8"><title>Chic by Toto barcode labels</title><style>@page{size:31.75mm 25.9mm;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0}.barcode-label{width:31.75mm;height:25.9mm;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:space-around;padding:1mm;font-family:Arial,sans-serif;background:#fff;color:#111;page-break-after:always;break-after:page}.barcode-label-name{width:100%;font-size:7pt;font-weight:700;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.barcode-graphic{display:block;width:100%;max-height:14mm}.barcode-label-price{font-size:7pt;font-weight:700;text-align:center}@media screen{body{padding:12px;background:#eee}.barcode-label{margin:0 auto 12px;box-shadow:0 1px 5px #999}}</style></head><body>' + labelMarkup + '</body></html>';
+    return '<!doctype html><html><head><meta charset="utf-8"><title>Chic by Toto barcode labels</title><style>@page{size:31.75mm 25.9mm;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0}.barcode-label{width:31.75mm;height:25.9mm;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:space-around;padding:1mm;font-family:Arial,sans-serif;background:#fff;color:#111;page-break-after:always;break-after:page}.barcode-label-name{width:100%;font-size:7pt;font-weight:700;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.barcode-graphic{display:block;width:100%;max-height:14mm}.barcode-label-price{font-size:7pt;font-weight:700;text-align:center}@media screen{body{padding:12px;background:#eee}.barcode-label{margin:0 auto 12px;box-shadow:0 1px 5px #999}}</style></head><body>' + labelMarkup + '</body></html>';
+  }
+
+  function downloadLabels() {
+    const html = createLabelsHtml();
+    if (!html) return;
     const file = new Blob([html], { type: "text/html;charset=utf-8" });
     const url = URL.createObjectURL(file);
     const link = document.createElement("a");
@@ -452,6 +480,11 @@ function BarcodeLabelsPage({ products }: { products: Product[] }) {
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
+  }
+
+  function printLabelsDirectly() {
+    const html = createLabelsHtml();
+    if (html) openPrintWindow(html);
   }
 
   return (
@@ -468,7 +501,7 @@ function BarcodeLabelsPage({ products }: { products: Product[] }) {
             </div>)}
             {filtered.length === 0 && <div className="inventory-empty">No matching products found.</div>}
           </div>
-          <div className="barcode-print-summary"><span>{selected.length} products · {totalLabels} labels</span><div className="barcode-output-actions"><button className="secondary-action" type="button" disabled={totalLabels === 0} onClick={downloadLabels}>Download labels</button><button className="checkout-button" type="button" disabled={totalLabels === 0} onClick={() => window.print()}>Print directly <span>→</span></button></div></div>
+          <div className="barcode-print-summary"><span>{selected.length} products · {totalLabels} labels</span><div className="barcode-output-actions"><button className="secondary-action" type="button" disabled={totalLabels === 0} onClick={downloadLabels}>Download labels</button><button className="checkout-button" type="button" disabled={totalLabels === 0} onClick={printLabelsDirectly}>Print directly <span>→</span></button></div></div>
         </section>
         <section className="content-card barcode-instructions-card">
           <div className="card-heading"><div><h2>Printer setup</h2><p>Recommended settings for your Zebra printer.</p></div></div>
@@ -560,7 +593,7 @@ function SalesHistoryPage({ sales }: { sales: CompletedSale[] }) {
               {selectedSale.paymentMethod === "Cash" && <><div className="receipt-line"><span>Cash received</span><strong>{formatCurrency(selectedSale.amountReceived)}</strong></div><div className="receipt-line"><span>Change</span><strong>{formatCurrency(selectedSale.change)}</strong></div></>}
               <div className="receipt-rule" /><p className="receipt-thanks">Thank you for shopping!</p>
             </div>
-            <div className="receipt-footer-actions"><button className="secondary-action" onClick={() => downloadReceipt(selectedSale)}>Download receipt</button><button className="checkout-button" onClick={() => window.print()}>Print receipt</button></div><button className="receipt-close-action" onClick={() => setSelectedSale(null)}>Close</button>
+            <div className="receipt-footer-actions"><button className="secondary-action" onClick={() => downloadReceipt(selectedSale)}>Download receipt</button><button className="checkout-button" onClick={() => printReceipt(selectedSale)}>Print receipt</button></div><button className="receipt-close-action" onClick={() => setSelectedSale(null)}>Close</button>
           </div>
         </div>
       )}
