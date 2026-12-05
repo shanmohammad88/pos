@@ -976,9 +976,9 @@ function App() {
       try {
         const response = await fetch("/api/data");
         if (!response.ok) throw new Error("SQLite service is unavailable.");
-        const result = await response.json() as { datasets: { products: Product[]; customers: Customer[]; sales: CompletedSale[]; returns: ReturnRecord[]; expenses: ExpenseRecord[]; stockMovements: StockMovement[] } };
+        const result = await response.json() as { initialized: boolean; datasets: { products: Product[]; customers: Customer[]; sales: CompletedSale[]; returns: ReturnRecord[]; expenses: ExpenseRecord[]; stockMovements: StockMovement[] } };
         const stored = result.datasets;
-        const hasStoredData = Object.values(stored).some((items) => Array.isArray(items) && items.length > 0);
+        const hasStoredData = result.initialized;
         if (cancelled) return;
         if (hasStoredData) {
           setProducts(stored.products ?? []);
