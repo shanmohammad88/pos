@@ -791,7 +791,6 @@ function ExpensesReportsPage({ sales, returns, expenses, onSaveExpense, onDelete
       return itemSum + (soldItem && Number.isFinite(soldItem.purchasePrice) ? toFils(soldItem.purchasePrice) * returned.quantity : 0);
     }, 0);
   }, 0);
-  const returnedCostAmount = fromFils(returnedCost);
   const hasMissingCost = rangeSales.some((sale) => sale.items.some((item) => !Number.isFinite(item.purchasePrice) || item.purchasePrice < 0));
   const netCogs = fromFils(toFils(soldCost) - returnedCost);
   const totalExpenses = fromFils(rangeExpenses.reduce((sum, expense) => sum + toFils(expense.amount), 0));
