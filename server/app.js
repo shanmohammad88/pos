@@ -2,7 +2,7 @@ import express from "express";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import fs from "node:fs";
-import { db, databaseInfo, readPosData, writePosData } from "./database.js";
+import { db, databaseInfo, readPosData, writePosData, completeSaleAtomically } from "./database.js";
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 
@@ -17,6 +17,16 @@ export function createApp({ serveFrontend = false } = {}) {
       response.json({ datasets: readPosData(), initialized: db.prepare("SELECT COUNT(*) AS count FROM pos_datasets").get().count > 0 });
     } catch (error) {
       response.status(500).json({ error: error instanceof Error ? error.message : "Could not read POS data." });
+    }
+  });
+
+  app.post("/api/checkout", (request, response) => {
+    try {
+      const datasets = completeSaleAtomically(request.body?.sale);
+      response.json({ status: "completed", datasets });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Could not complete sale.";
+      response.status(409).json({ error: message });
     }
   });
 
