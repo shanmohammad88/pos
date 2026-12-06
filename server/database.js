@@ -221,3 +221,57 @@ export function writePosData(datasets) {
 }
 
 export const posDatasetKeys = allowedDatasets;
+
+
+export function completeSaleAtomically(sale) {
+  if (!sale || typeof sale !== "object" || typeof sale.receiptNumber !== "string" || !sale.receiptNumber.trim() || !Array.isArray(sale.items) || sale.items.length === 0) {
+    throw new TypeError("A valid sale with at least one item is required.");
+  }
+
+  const transaction = db.transaction(() => {
+    const datasets = readPosData();
+    if (datasets.sales.some((item) => item.receiptNumber === sale.receiptNumber)) {
+      throw new Error("This receipt number has already been used.");
+    }
+
+    const quantities = new Map();
+    for (const item of sale.items) {
+      if (!Number.isInteger(item.id) || !Number.isInteger(item.quantity) || item.quantity <= 0) {
+        throw new TypeError("Sale items must have valid product IDs and whole-number quantities.");
+      }
+      quantities.set(item.id, (quantities.get(item.id) || 0) + item.quantity);
+    }
+
+    const productsById = new Map(datasets.products.map((product) => [product.id, product]));
+    for (const [productId, quantity] of quantities) {
+      const product = productsById.get(productId);
+      if (!product || !Number.isInteger(product.stock) || product.stock < quantity) {
+        throw new Error("Insufficient stock for product ID " + productId + ".");
+      }
+    }
+
+    let movementId = datasets.stockMovements.reduce((max, movement) => Math.max(max, Number(movement.id) || 0), 0);
+    for (const [productId, quantity] of quantities) {
+      const product = productsById.get(productId);
+      const previousStock = product.stock;
+      product.stock -= quantity;
+      datasets.stockMovements.unshift({
+        id: ++movementId,
+        productId,
+        productName: product.name,
+        action: "Sale",
+        change: -quantity,
+        previousStock,
+        newStock: product.stock,
+        reason: "Receipt " + sale.receiptNumber,
+        date: sale.date
+      });
+    }
+
+    datasets.sales.unshift(sale);
+    writePosData(datasets);
+    return readPosData();
+  });
+
+  return transaction();
+}
