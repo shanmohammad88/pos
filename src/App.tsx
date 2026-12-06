@@ -120,7 +120,7 @@ function printReceipt(sale: CompletedSale) {
   void sendToPrinter(createReceiptHtml(sale), "receipt", { width: 80000, height: Math.max(120000, 70000 + sale.items.length * 9000) });
 }
 
-function BillingPage({ products, customers, onCompleteSale }: { products: Product[]; customers: Customer[]; onCompleteSale: (sale: CompletedSale) => boolean }) {
+function BillingPage({ products, customers, onCompleteSale }: { products: Product[]; customers: Customer[]; onCompleteSale: (sale: CompletedSale) => Promise<{ products: Product[]; customers: Customer[]; sales: CompletedSale[]; returns: ReturnRecord[]; expenses: ExpenseRecord[]; stockMovements: StockMovement[] }> }) {
   const [search, setSearch] = useState("");
   const [cart, setCart] = useState<CartItem[]>([]);
   const [message, setMessage] = useState("");
@@ -257,25 +257,32 @@ function BillingPage({ products, customers, onCompleteSale }: { products: Produc
               {paymentMethod === "Cash" && <label className="billing-field"><span>Cash received (KWD)</span><input type="number" min="0" step="0.001" value={amountReceivedInput} onChange={(event) => setAmountReceivedInput(event.target.value)} placeholder="Enter amount received" disabled={cart.length === 0} /></label>}
             </div>
             {paymentMethod === "Cash" && <div className="change-row"><span>Change to return</span><strong>{formatCurrency(changeDue)}</strong></div>}
-            <button className="checkout-button" disabled={cart.length === 0} onClick={() => {
+            <button className="checkout-button" disabled={cart.length === 0} onClick={async (event) => {
+              const button = event.currentTarget;
+              if (button.disabled) return;
+              button.disabled = true;
               if (paymentMethod === "Cash" && amountReceived < total) {
                 setMessage("Cash received is less than the amount due.");
+                button.disabled = false;
                 return;
               }
               const createdAt = Date.now();
               const selectedCustomer = customers.find((customer) => String(customer.id) === customerIdInput);
               const sale: CompletedSale = { receiptNumber: "POS-" + createdAt, date: new Date(createdAt).toLocaleString("en-KW"), createdAt, items: cart.map((item) => ({ ...item })), subtotal, discount, tax, total, paymentMethod, amountReceived, change: changeDue, customerId: selectedCustomer?.id ?? null, customerName: selectedCustomer?.name ?? "Walk-in customer", customerPhone: selectedCustomer?.phone ?? "" };
-              if (!onCompleteSale(sale)) {
-                setMessage("Stock changed while this bill was open. Review the cart and try again.");
-                return;
+              try {
+                await onCompleteSale(sale);
+                setCompletedSale(sale);
+                setCart([]);
+                setAmountReceivedInput("");
+                setDiscountInput("0");
+                setTaxRateInput("0");
+                setCustomerIdInput("");
+                setMessage("");
+              } catch (error) {
+                setMessage(error instanceof Error ? error.message : "Sale could not be saved. No sale was completed.");
+              } finally {
+                button.disabled = false;
               }
-              setCompletedSale(sale);
-              setCart([]);
-              setAmountReceivedInput("");
-              setDiscountInput("0");
-              setTaxRateInput("0");
-              setCustomerIdInput("");
-              setMessage("");
             }}>Complete sale <span>→</span></button>
             <p className="payment-note">Completed bills are saved in the local SQLite database and can be reviewed in Sales History.</p>
           </div>
@@ -1146,26 +1153,23 @@ function App() {
     return true;
   }
 
-  function completeSale(sale: CompletedSale): boolean {
-    const items = sale.items;
-    for (const item of items) {
-      const currentProduct = products.find((product) => product.id === item.id);
-      if (!currentProduct || currentProduct.stock < item.quantity) return false;
+  async function completeSale(sale: CompletedSale) {
+    const response = await fetch("/api/checkout", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sale })
+    });
+    const result = await response.json() as { error?: string; datasets?: { products: Product[]; customers: Customer[]; sales: CompletedSale[]; returns: ReturnRecord[]; expenses: ExpenseRecord[]; stockMovements: StockMovement[] } };
+    if (!response.ok || !result.datasets) {
+      throw new Error(result.error || "Sale could not be saved to the database.");
     }
-    setProducts((current) => current.map((product) => {
-      const soldItem = items.find((item) => item.id === product.id);
-      return soldItem ? { ...product, stock: product.stock - soldItem.quantity } : product;
-    }));
-    setStockMovements((current) => [
-      ...items.map((item) => ({
-        id: Date.now() + item.id, productId: item.id, productName: item.name, action: "Sale",
-        change: -item.quantity, previousStock: products.find((product) => product.id === item.id)?.stock ?? item.stock, newStock: (products.find((product) => product.id === item.id)?.stock ?? item.stock) - item.quantity,
-        reason: "Receipt " + sale.receiptNumber, date: new Date().toLocaleString("en-KW")
-      })),
-      ...current
-    ]);
-    setSales((current) => [sale, ...current]);
-    return true;
+    setProducts(result.datasets.products);
+    setCustomers(result.datasets.customers);
+    setSales(result.datasets.sales);
+    setReturns(result.datasets.returns);
+    setExpenses(result.datasets.expenses);
+    setStockMovements(result.datasets.stockMovements);
+    return result.datasets;
   }
 
   const groups = [...new Set(navigation.map((item) => item.group))];
