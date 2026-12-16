@@ -418,3 +418,55 @@ h1 { margin-bottom: 7px; font-family: Manrope, sans-serif; font-size: 27px; font
 
 .barcode-output-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 @media (max-width: 640px) { .barcode-output-actions { width: 100%; } .barcode-output-actions button { flex: 1; } }
+
+
+/* Dedicated full-screen cashier workspace */
+.app-layout.sales-mode .sidebar,
+.app-layout.sales-mode .topbar { display: none; }
+.app-layout.sales-mode .main-area { min-height: 100vh; margin-left: 0; }
+.app-layout.sales-mode .page-content { width: 100%; max-width: none; margin: 0; padding: 20px 24px; }
+.sales-mode .billing-page { min-height: calc(100vh - 40px); }
+.sales-mode .billing-heading { align-items: center; margin-bottom: 18px; }
+.sales-mode .billing-heading h1 { margin-bottom: 4px; font-size: 30px; }
+.exit-sales-button { min-height: 48px; padding: 0 20px; border: 1px solid #d8dfeb; border-radius: 9px; background: #fff; color: #344054; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.sales-mode .billing-layout { grid-template-columns: minmax(0, 1.15fr) minmax(390px, .85fr); align-items: stretch; gap: 18px; }
+.sales-mode .product-picker,
+.sales-mode .cart-panel { padding: 22px; border-radius: 13px; }
+.sales-mode .billing-section-heading h2 { font-size: 18px; }
+.sales-mode .billing-section-heading p,
+.sales-mode .result-count { font-size: 12px; }
+.sales-mode .product-search { height: 66px; padding-left: 18px; border-radius: 10px; }
+.sales-mode .product-search input { font-size: 18px; }
+.sales-mode .product-search button { min-width: 100px; height: 52px; font-size: 16px; }
+.sales-mode .scanner-help { font-size: 12px; }
+.sales-mode .product-results { max-height: calc(100vh - 300px); overflow-y: auto; }
+.sales-mode .product-result { min-height: 78px; padding: 14px 8px; }
+.sales-mode .product-result-copy strong,
+.sales-mode .product-result-price { font-size: 15px; }
+.sales-mode .product-result-copy small { font-size: 12px; }
+.sales-mode .product-placeholder { width: 48px; height: 48px; font-size: 22px; }
+.sales-mode .cart-panel { display: flex; flex-direction: column; }
+.sales-mode .cart-items { max-height: 30vh; overflow-y: auto; }
+.sales-mode .bill-summary { margin-top: auto; gap: 13px; }
+.sales-mode .billing-field { font-size: 13px; }
+.sales-mode .billing-field input,
+.sales-mode .billing-field select { height: 48px; font-size: 15px; }
+.sales-mode .bill-summary > div { font-size: 14px; }
+.sales-mode .bill-summary > div strong { font-size: 15px; }
+.sales-mode .bill-summary .bill-total strong { font-size: 27px; }
+.sales-mode .checkout-button { min-height: 70px; font-size: 20px; border-radius: 11px; }
+.sales-mode .quantity-control button { width: 44px; height: 44px; font-size: 23px; }
+.sales-mode .clear-cart { min-height: 44px; font-size: 13px; }
+@media (max-width: 900px) {
+  .sales-mode .billing-layout { grid-template-columns: minmax(0, 1fr); }
+  .sales-mode .product-results { max-height: 38vh; }
+  .sales-mode .cart-items { max-height: 25vh; }
+}
+@media (max-width: 600px) {
+  .app-layout.sales-mode .page-content { padding: 12px; }
+  .sales-mode .billing-heading { align-items: flex-start; }
+  .sales-mode .billing-heading h1 { font-size: 24px; }
+  .exit-sales-button { min-height: 40px; padding: 0 10px; font-size: 11px; }
+  .sales-mode .product-picker,
+  .sales-mode .cart-panel { padding: 14px; }
+}
