@@ -51,8 +51,11 @@ type ReturnRecord = { returnNumber: string; originalReceipt: string; date: strin
 type ExpenseRecord = { id: number; date: string; createdAt: number; category: string; description: string; amount: number; paymentMethod: string };
 
 
-const SHOP_CURRENCY = "KWD";
-const SHOP_LOCALE = "en-KW";
+let SHOP_CURRENCY = "KWD";
+let SHOP_LOCALE = "en-KW";
+let ACTIVE_SHOP_NAME = "My Shop";
+type ShopSettings = { shopName:string; address:string; phone:string; email:string; taxNumber:string; currencyCode:string; currencyLocale:string; receiptWidth:number; receiptTemplate:string; labelWidth:number; labelHeight:number; labelGap:number; labelTemplate:string; receiptPrinter:string; labelPrinter:string; receiptCopies:number; receiptFooter:string };
+const DEFAULT_SETTINGS: ShopSettings = { shopName:"My Shop", address:"", phone:"", email:"", taxNumber:"", currencyCode:"KWD", currencyLocale:"en-KW", receiptWidth:80, receiptTemplate:"thermal", labelWidth:31.75, labelHeight:25.9, labelGap:3.18, labelTemplate:"name-barcode-price", receiptPrinter:"", labelPrinter:"", receiptCopies:1, receiptFooter:"Thank you for shopping!" };
 
 // KWD has 1,000 fils per dinar. Keep billing arithmetic in whole fils.
 function toFils(amount: number): number {
@@ -101,7 +104,7 @@ function createReceiptHtml(sale: CompletedSale) {
     : "";
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Receipt ${escapeHtml(sale.receiptNumber)}</title><style>
     *{box-sizing:border-box}body{margin:0;padding:16px;font:12px/1.45 Arial,sans-serif;color:#222}.receipt{width:72mm;max-width:100%;margin:0 auto}h1,p{text-align:center}h1{font-size:18px;margin:0 0 4px}.subtitle{margin:0 0 14px;font-size:11px}.rule{border-top:1px dashed #777;margin:10px 0}p{display:flex;justify-content:space-between;gap:8px;text-align:left;margin:7px 0}p span{color:#555}p strong{text-align:right}table{width:100%;border-collapse:collapse}td{padding:5px 0;vertical-align:top}td:last-child{text-align:right;white-space:nowrap}.total{font-size:14px;font-weight:bold;border-top:1px solid #222;padding-top:8px}.thanks{text-align:center;display:block;margin-top:16px;font-weight:bold}@media print{html,body{width:80mm;margin:0;padding:0}.receipt{width:72mm;margin:0 auto}}
-    </style></head><body><main class="receipt"><h1>CHIC BY TOTO</h1><div class="subtitle">SALES RECEIPT</div><div class="rule"></div><p><span>Receipt</span><strong>${escapeHtml(sale.receiptNumber)}</strong></p><p><span>Date</span><strong>${escapeHtml(sale.date)}</strong></p>${customerRows}<div class="rule"></div><table><tbody>${rows}</tbody></table><div class="rule"></div><p><span>Subtotal</span><strong>${formatCurrency(sale.subtotal)}</strong></p><p><span>Discount</span><strong>-${formatCurrency(sale.discount)}</strong></p><p><span>Tax</span><strong>${formatCurrency(sale.tax)}</strong></p><p class="total"><span>TOTAL</span><strong>${formatCurrency(sale.total)}</strong></p><p><span>Payment</span><strong>${escapeHtml(sale.paymentMethod)}</strong></p>${cashRows}<div class="rule"></div><div class="thanks">Thank you for shopping!</div></main></body></html>`;
+    </style></head><body><main class="receipt"><h1>${escapeHtml(ACTIVE_SHOP_NAME)}</h1><div class="subtitle">SALES RECEIPT</div><div class="rule"></div><p><span>Receipt</span><strong>${escapeHtml(sale.receiptNumber)}</strong></p><p><span>Date</span><strong>${escapeHtml(sale.date)}</strong></p>${customerRows}<div class="rule"></div><table><tbody>${rows}</tbody></table><div class="rule"></div><p><span>Subtotal</span><strong>${formatCurrency(sale.subtotal)}</strong></p><p><span>Discount</span><strong>-${formatCurrency(sale.discount)}</strong></p><p><span>Tax</span><strong>${formatCurrency(sale.tax)}</strong></p><p class="total"><span>TOTAL</span><strong>${formatCurrency(sale.total)}</strong></p><p><span>Payment</span><strong>${escapeHtml(sale.paymentMethod)}</strong></p>${cashRows}<div class="rule"></div><div class="thanks">Thank you for shopping!</div></main></body></html>`;
 }
 
 function downloadReceipt(sale: CompletedSale) {
@@ -291,7 +294,7 @@ function BillingPage({ products, customers, onCompleteSale, onExit }: { products
               <div className="receipt-dialog">
                 <div className="receipt-actions"><strong id="receipt-title">Sale completed</strong><button onClick={() => setCompletedSale(null)} aria-label="Close receipt">×</button></div>
                 <div className="receipt-paper">
-                  <h2>CHIC BY TOTO</h2><p>SALES RECEIPT</p>
+                  <h2>{ACTIVE_SHOP_NAME}</h2><p>SALES RECEIPT</p>
                   <div className="receipt-rule" />
                   <div className="receipt-meta"><span>Receipt</span><strong>{completedSale.receiptNumber}</strong></div>
                   <div className="receipt-meta"><span>Date</span><strong>{completedSale.date}</strong></div>
@@ -1015,6 +1018,8 @@ function App() {
     return [];
   });
   const [backupMessage, setBackupMessage] = useState("");
+  const [shopSettings, setShopSettings] = useState<ShopSettings>(DEFAULT_SETTINGS);
+  const [settingsMessage, setSettingsMessage] = useState("");
   const [databaseReady, setDatabaseReady] = useState(false);
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
 
@@ -1022,6 +1027,8 @@ function App() {
     let cancelled = false;
     async function connectDatabase() {
       try {
+        const sr = await fetch("/api/settings");
+        if (sr.ok) { const sj = await sr.json() as { settings?: Partial<ShopSettings> }; const loaded = { ...DEFAULT_SETTINGS, ...(sj.settings ?? {}) }; if (!cancelled) { setShopSettings(loaded); SHOP_CURRENCY=loaded.currencyCode; SHOP_LOCALE=loaded.currencyLocale; ACTIVE_SHOP_NAME=loaded.shopName || "My Shop"; } }
         const response = await fetch("/api/data");
         if (!response.ok) throw new Error("SQLite service is unavailable.");
         const result = await response.json() as { initialized: boolean; datasets: { products: Product[]; customers: Customer[]; sales: CompletedSale[]; returns: ReturnRecord[]; expenses: ExpenseRecord[]; stockMovements: StockMovement[] } };
@@ -1074,6 +1081,11 @@ function App() {
     }, 200);
     return () => window.clearTimeout(timer);
   }, [databaseReady, products, customers, sales, returns, expenses, stockMovements]);
+
+  async function saveShopSettings(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    try { const response=await fetch("/api/settings",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({settings:shopSettings})}); if(!response.ok) throw new Error("Could not save shop settings."); SHOP_CURRENCY=shopSettings.currencyCode; SHOP_LOCALE=shopSettings.currencyLocale; ACTIVE_SHOP_NAME=shopSettings.shopName.trim() || "My Shop"; setSettingsMessage("Shop settings saved."); } catch(error) { setSettingsMessage(error instanceof Error ? error.message : "Settings could not be saved."); }
+  }
 
   async function downloadDataBackup() {
     try {
@@ -1183,8 +1195,8 @@ function App() {
         </a>
 
         <div className="store-switcher">
-          <span className="store-avatar">S</span>
-          <span><strong>Chic by Toto</strong><small>Store location</small></span>
+          <span className="store-avatar">{(shopSettings.shopName || "S").slice(0,1).toUpperCase()}</span>
+          <span><strong>{shopSettings.shopName || "Set up your shop"}</strong><small>{shopSettings.address || "Store profile"}</small></span>
           <span className="switcher-arrow">⌄</span>
         </div>
 
@@ -1292,7 +1304,7 @@ function App() {
               <div className="page-heading">
                 <div><p className="eyebrow">SYSTEM</p><h1>Settings</h1><p className="page-subtitle">Store configuration and data protection.</p></div>
               </div>
-              <section className="content-card" style={{ maxWidth: 760, padding: 24 }}>
+              <form className="content-card" onSubmit={saveShopSettings} style={{maxWidth:900,padding:24,marginBottom:18}}><div className="card-heading"><div><h2>Shop profile</h2><p>Details printed on this shop's receipts.</p></div></div><div className="catalogue-form"><label>Shop name *<input required value={shopSettings.shopName} onChange={e=>setShopSettings({...shopSettings,shopName:e.target.value})}/></label><label>Address<input value={shopSettings.address} onChange={e=>setShopSettings({...shopSettings,address:e.target.value})}/></label><div className="catalogue-two-fields"><label>Phone<input value={shopSettings.phone} onChange={e=>setShopSettings({...shopSettings,phone:e.target.value})}/></label><label>Email<input type="email" value={shopSettings.email} onChange={e=>setShopSettings({...shopSettings,email:e.target.value})}/></label></div><div className="catalogue-two-fields"><label>Tax / VAT number<input value={shopSettings.taxNumber} onChange={e=>setShopSettings({...shopSettings,taxNumber:e.target.value})}/></label><label>Currency<select value={shopSettings.currencyCode} onChange={e=>{const c=e.target.value;setShopSettings({...shopSettings,currencyCode:c,currencyLocale:c==="KWD"?"en-KW":c==="INR"?"en-IN":c==="USD"?"en-US":c==="EUR"?"de-DE":"en-GB"});}}><option value="KWD">KWD</option><option value="INR">INR</option><option value="USD">USD</option><option value="EUR">EUR</option><option value="GBP">GBP</option></select></label></div><div className="card-heading"><div><h2>Receipt & label formats</h2><p>Set paper and sticker dimensions.</p></div></div><div className="catalogue-two-fields"><label>Receipt width<select value={shopSettings.receiptWidth} onChange={e=>setShopSettings({...shopSettings,receiptWidth:Number(e.target.value)})}><option value="58">58 mm</option><option value="80">80 mm</option><option value="210">A4</option></select></label><label>Receipt template<select value={shopSettings.receiptTemplate} onChange={e=>setShopSettings({...shopSettings,receiptTemplate:e.target.value})}><option value="thermal">Thermal</option><option value="compact">Compact</option><option value="invoice">A4 invoice</option></select></label></div><div className="catalogue-two-fields"><label>Label width (mm)<input type="number" min="10" max="210" step="0.01" value={shopSettings.labelWidth} onChange={e=>setShopSettings({...shopSettings,labelWidth:Number(e.target.value)})}/></label><label>Label height (mm)<input type="number" min="10" max="297" step="0.01" value={shopSettings.labelHeight} onChange={e=>setShopSettings({...shopSettings,labelHeight:Number(e.target.value)})}/></label></div><div className="catalogue-two-fields"><label>Label gap (mm)<input type="number" min="0" max="20" step="0.01" value={shopSettings.labelGap} onChange={e=>setShopSettings({...shopSettings,labelGap:Number(e.target.value)})}/></label><label>Label template<select value={shopSettings.labelTemplate} onChange={e=>setShopSettings({...shopSettings,labelTemplate:e.target.value})}><option value="name-barcode-price">Name + barcode + price</option><option value="barcode-price">Barcode + price</option><option value="name-barcode">Name + barcode</option><option value="barcode-only">Barcode only</option></select></label></div><div className="catalogue-two-fields"><label>Receipt printer name<input value={shopSettings.receiptPrinter} onChange={e=>setShopSettings({...shopSettings,receiptPrinter:e.target.value})}/></label><label>Label printer name<input value={shopSettings.labelPrinter} onChange={e=>setShopSettings({...shopSettings,labelPrinter:e.target.value})}/></label></div><label>Receipt footer<input value={shopSettings.receiptFooter} onChange={e=>setShopSettings({...shopSettings,receiptFooter:e.target.value})}/></label></div><div className="form-actions"><button className="checkout-button" type="submit">Save shop settings</button></div>{settingsMessage&&<p role="status">{settingsMessage}</p>}</form><section className="content-card" style={{ maxWidth: 760, padding: 24 }}>
                 <div className="card-heading">
                   <div><h2>Data backup</h2><p>Create a consistent backup of the live SQLite database.</p></div>
                 </div>
