@@ -150,7 +150,17 @@ saveDefaultSetting.run("currency_code", "KWD", settingsNow);
 saveDefaultSetting.run("currency_locale", "en-KW", settingsNow);
 saveDefaultSetting.run("currency_decimal_places", "3", settingsNow);
 
-export function readAppSettings() { return Object.fromEntries(db.prepare("SELECT setting_key, setting_value FROM app_settings").all().map(row => [row.setting_key, JSON.parse(row.setting_value)])); }
+export function readAppSettings() {
+  return Object.fromEntries(db.prepare("SELECT setting_key, setting_value FROM app_settings").all().map((row) => {
+    // Older defaults were stored as plain text (KWD/en-KW/3), while newer
+    // settings are JSON-encoded. Accept both formats so legacy databases load.
+    try {
+      return [row.setting_key, JSON.parse(row.setting_value)];
+    } catch {
+      return [row.setting_key, row.setting_value];
+    }
+  }));
+}
 export function writeAppSettings(settings) { if (!settings || typeof settings !== "object" || Array.isArray(settings)) throw new TypeError("Settings object is required."); const allowed=["shopName","address","phone","email","taxNumber","currencyCode","currencyLocale","receiptWidth","receiptTemplate","labelWidth","labelHeight","labelGap","labelTemplate","receiptPrinter","labelPrinter","receiptCopies","receiptFooter"]; const save=db.prepare("INSERT INTO app_settings (setting_key,setting_value,updated_at) VALUES (?,?,?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=excluded.updated_at"); const tx=db.transaction(()=>{for(const key of allowed) if(settings[key]!==undefined) save.run(key,JSON.stringify(settings[key]),Date.now());}); tx(); return readAppSettings(); }
 
 export const databaseInfo = {
