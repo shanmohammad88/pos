@@ -120,7 +120,7 @@ function printReceipt(sale: CompletedSale) {
   void sendToPrinter(createReceiptHtml(sale), "receipt", { width: 80000, height: Math.max(120000, 70000 + sale.items.length * 9000) });
 }
 
-function BillingPage({ products, customers, onCompleteSale }: { products: Product[]; customers: Customer[]; onCompleteSale: (sale: CompletedSale) => Promise<{ products: Product[]; customers: Customer[]; sales: CompletedSale[]; returns: ReturnRecord[]; expenses: ExpenseRecord[]; stockMovements: StockMovement[] }> }) {
+function BillingPage({ products, customers, onCompleteSale, onExit }: { products: Product[]; customers: Customer[]; onExit: () => void; onCompleteSale: (sale: CompletedSale) => Promise<{ products: Product[]; customers: Customer[]; sales: CompletedSale[]; returns: ReturnRecord[]; expenses: ExpenseRecord[]; stockMovements: StockMovement[] }> }) {
   const [search, setSearch] = useState("");
   const [cart, setCart] = useState<CartItem[]>([]);
   const [message, setMessage] = useState("");
@@ -198,8 +198,8 @@ function BillingPage({ products, customers, onCompleteSale }: { products: Produc
   return (
     <div className="billing-page">
       <div className="billing-heading">
-        <div><p className="eyebrow">CHECKOUT WORKSPACE</p><h1>New sale</h1><p className="page-subtitle">Search for a product or scan its barcode to add it to the bill.</p></div>
-        <span className="sample-badge">Live catalogue</span>
+        <div><p className="eyebrow">CHIC BY TOTO · POINT OF SALE</p><h1>Sales</h1><p className="page-subtitle">Scan a barcode or tap a product. The screen is ready for cashier use.</p></div>
+        <button type="button" className="exit-sales-button" onClick={onExit}>Exit sales screen</button>
       </div>
 
       <div className="billing-layout">
@@ -1175,7 +1175,7 @@ function App() {
   const groups = [...new Set(navigation.map((item) => item.group))];
 
   return (
-    <div className="app-layout">
+    <div className={`app-layout ${activePage === "Billing" ? "sales-mode" : ""}`}>
       <aside className="sidebar">
         <a className="brand" href="/" onClick={(event) => { event.preventDefault(); setActivePage("Dashboard"); }}>
           <span className="brand-mark">S</span>
@@ -1200,7 +1200,7 @@ function App() {
                   aria-current={activePage === item.label ? "page" : undefined}
                 >
                   <span className="nav-icon" aria-hidden="true">{item.icon}</span>
-                  <span>{item.label}</span>
+                  <span>{item.label === "Billing" ? "Sales" : item.label}</span>
                   {item.label === "Billing" && <span className="nav-shortcut">F2</span>}
                 </button>
               ))}
@@ -1223,7 +1223,7 @@ function App() {
 
         <section className="page-content">
           {activePage === "Billing" ? (
-            <BillingPage products={products} customers={customers} onCompleteSale={completeSale} />
+            <BillingPage products={products} customers={customers} onCompleteSale={completeSale} onExit={() => setActivePage("Dashboard")} />
           ) : activePage === "Products" ? (
             <ProductsPage products={products} onSave={saveProduct} onDelete={deleteProduct} />
           ) : activePage === "Inventory" ? (
