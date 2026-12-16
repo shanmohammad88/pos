@@ -77,53 +77,108 @@ function formatCurrency(amount: number) {
 }
 
 
-async function sendToPrinter(html: string, printerType: "receipt" | "label", pageSize: { width: number; height: number }) {
+async function sendToPrinter(
+  html: string,
+  printerType: "receipt" | "label",
+  pageSize: { width: number; height: number },
+  printerName: string,
+  copies: number = 1
+) {
   if (!window.posPrint) {
-    window.alert("Direct background printing is available in the installed Windows POS application.");
+    window.alert("Direct printing is available in the installed Windows POS application.");
     return;
   }
   try {
-    await window.posPrint.print({ html, printerType, pageSize });
+    await window.posPrint.print({ html, printerType, pageSize, printerName, copies });
   } catch (error) {
     window.alert(error instanceof Error ? error.message : "Printing failed. Check the printer and try again.");
   }
 }
 
-function createReceiptHtml(sale: CompletedSale) {
-  const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (character) => ({
+function escapeHtml(value: unknown) {
+  return String(value ?? "").replace(/[&<>"']/g, (character) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
   })[character] ?? character);
-  const rows = sale.items.map((item) =>
-    `<tr><td>${escapeHtml(item.name)} × ${item.quantity}</td><td>${formatCurrency(fromFils(toFils(item.price) * item.quantity))}</td></tr>`
-  ).join("");
-  const customerRows = sale.customerId
-    ? `<p><span>Customer</span><strong>${escapeHtml(sale.customerName ?? "")}</strong></p><p><span>Phone</span><strong>${escapeHtml(sale.customerPhone ?? "")}</strong></p>`
-    : "";
-  const cashRows = sale.paymentMethod === "Cash"
-    ? `<p><span>Cash received</span><strong>${formatCurrency(sale.amountReceived)}</strong></p><p><span>Change</span><strong>${formatCurrency(sale.change)}</strong></p>`
-    : "";
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Receipt ${escapeHtml(sale.receiptNumber)}</title><style>
-    *{box-sizing:border-box}body{margin:0;padding:16px;font:12px/1.45 Arial,sans-serif;color:#222}.receipt{width:72mm;max-width:100%;margin:0 auto}h1,p{text-align:center}h1{font-size:18px;margin:0 0 4px}.subtitle{margin:0 0 14px;font-size:11px}.rule{border-top:1px dashed #777;margin:10px 0}p{display:flex;justify-content:space-between;gap:8px;text-align:left;margin:7px 0}p span{color:#555}p strong{text-align:right}table{width:100%;border-collapse:collapse}td{padding:5px 0;vertical-align:top}td:last-child{text-align:right;white-space:nowrap}.total{font-size:14px;font-weight:bold;border-top:1px solid #222;padding-top:8px}.thanks{text-align:center;display:block;margin-top:16px;font-weight:bold}@media print{html,body{width:80mm;margin:0;padding:0}.receipt{width:72mm;margin:0 auto}}
-    </style></head><body><main class="receipt"><h1>${escapeHtml(ACTIVE_SHOP_NAME)}</h1><div class="subtitle">SALES RECEIPT</div><div class="rule"></div><p><span>Receipt</span><strong>${escapeHtml(sale.receiptNumber)}</strong></p><p><span>Date</span><strong>${escapeHtml(sale.date)}</strong></p>${customerRows}<div class="rule"></div><table><tbody>${rows}</tbody></table><div class="rule"></div><p><span>Subtotal</span><strong>${formatCurrency(sale.subtotal)}</strong></p><p><span>Discount</span><strong>-${formatCurrency(sale.discount)}</strong></p><p><span>Tax</span><strong>${formatCurrency(sale.tax)}</strong></p><p class="total"><span>TOTAL</span><strong>${formatCurrency(sale.total)}</strong></p><p><span>Payment</span><strong>${escapeHtml(sale.paymentMethod)}</strong></p>${cashRows}<div class="rule"></div><div class="thanks">Thank you for shopping!</div></main></body></html>`;
 }
 
-function downloadReceipt(sale: CompletedSale) {
-  const file = new Blob([createReceiptHtml(sale)], { type: "text/html;charset=utf-8" });
+function receiptDimensions(settings: ShopSettings, itemCount: number) {
+  if (settings.receiptTemplate === "invoice") return { width: 210000, height: 297000, cssWidth: 186 };
+  const widthMm = settings.receiptWidth === 58 ? 58 : 80;
+  const detailRows = [settings.address, settings.phone, settings.email, settings.taxNumber].filter(Boolean).length;
+  const heightMm = Math.max(120, 72 + itemCount * 9 + detailRows * 6);
+  return { width: widthMm * 1000, height: heightMm * 1000, cssWidth: widthMm - 8 };
+}
+
+function createReceiptHtml(sale: CompletedSale, settings: ShopSettings) {
+  const dimensions = receiptDimensions(settings, sale.items.length);
+  const invoice = settings.receiptTemplate === "invoice";
+  const compact = settings.receiptTemplate === "compact";
+  const shopDetails = [settings.address, settings.phone, settings.email, settings.taxNumber ? "Tax / VAT: " + settings.taxNumber : ""]
+    .filter(Boolean).map(escapeHtml).join("<br>");
+  const rows = sale.items.map((item) =>
+    "<tr><td>" + escapeHtml(item.name) + " × " + item.quantity + "</td><td>" +
+    formatCurrency(fromFils(toFils(item.price) * item.quantity)) + "</td></tr>"
+  ).join("");
+  const customerRows = sale.customerId
+    ? "<p><span>Customer</span><strong>" + escapeHtml(sale.customerName ?? "") + "</strong></p><p><span>Phone</span><strong>" + escapeHtml(sale.customerPhone ?? "") + "</strong></p>"
+    : "";
+  const cashRows = sale.paymentMethod === "Cash"
+    ? "<p><span>Cash received</span><strong>" + formatCurrency(sale.amountReceived) + "</strong></p><p><span>Change</span><strong>" + formatCurrency(sale.change) + "</strong></p>"
+    : "";
+  const pageRule = "@page{size:" + dimensions.width / 1000 + "mm " + dimensions.height / 1000 + "mm;margin:0}";
+  const contentWidth = dimensions.cssWidth + "mm";
+  const fontSize = invoice ? "12px" : compact ? "10px" : "12px";
+  const headingSize = invoice ? "24px" : compact ? "15px" : "18px";
+  const thankYou = escapeHtml(settings.receiptFooter || "Thank you for shopping!");
+  return "<!doctype html><html><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Receipt " + escapeHtml(sale.receiptNumber) + "</title><style>" +
+    pageRule + "*{box-sizing:border-box}html,body{margin:0;padding:0;color:#222;font-family:Arial,sans-serif;font-size:" + fontSize + ";line-height:1.4}.receipt{width:" + (invoice ? "100%" : contentWidth) + ";margin:0 auto;padding:" + (invoice ? "0" : "2mm") + "}h1{font-size:" + headingSize + ";text-align:center;margin:0 0 3px} .shop-details{text-align:center;font-size:" + (invoice ? "11px" : "9px") + ";line-height:1.35}.subtitle{text-align:center;margin:7px 0 12px;font-weight:bold}.rule{border-top:1px dashed #777;margin:8px 0}p{display:flex;justify-content:space-between;gap:8px;margin:5px 0}p span{color:#555}p strong{text-align:right}table{width:100%;border-collapse:collapse}td{padding:4px 0;vertical-align:top}td:last-child{text-align:right;white-space:nowrap}.total{font-size:" + (invoice ? "16px" : "14px") + ";font-weight:bold;border-top:1px solid #222;padding-top:8px}.thanks{text-align:center;display:block;margin-top:13px;font-weight:bold;white-space:pre-wrap}@media print{html,body{margin:0;padding:0}}" +
+    "</style></head><body><main class=\"receipt\"><h1>" + escapeHtml(settings.shopName || "My Shop") + "</h1>" +
+    (shopDetails ? "<div class=\"shop-details\">" + shopDetails + "</div>" : "") +
+    "<div class=\"subtitle\">SALES RECEIPT</div><div class=\"rule\"></div><p><span>Receipt</span><strong>" + escapeHtml(sale.receiptNumber) + "</strong></p><p><span>Date</span><strong>" + escapeHtml(sale.date) + "</strong></p>" +
+    customerRows + "<div class=\"rule\"></div><table><tbody>" + rows + "</tbody></table><div class=\"rule\"></div>" +
+    "<p><span>Subtotal</span><strong>" + formatCurrency(sale.subtotal) + "</strong></p><p><span>Discount</span><strong>-" + formatCurrency(sale.discount) + "</strong></p><p><span>Tax</span><strong>" + formatCurrency(sale.tax) + "</strong></p><p class=\"total\"><span>TOTAL</span><strong>" + formatCurrency(sale.total) + "</strong></p><p><span>Payment</span><strong>" + escapeHtml(sale.paymentMethod) + "</strong></p>" +
+    cashRows + "<div class=\"rule\"></div><div class=\"thanks\">" + thankYou + "</div></main></body></html>";
+}
+
+function createReturnReceiptHtml(record: ReturnRecord, settings: ShopSettings) {
+  const dimensions = receiptDimensions(settings, record.items.length);
+  const invoice = settings.receiptTemplate === "invoice";
+  const shopDetails = [settings.address, settings.phone, settings.email, settings.taxNumber ? "Tax / VAT: " + settings.taxNumber : ""]
+    .filter(Boolean).map(escapeHtml).join("<br>");
+  const rows = record.items.map((item) =>
+    "<tr><td>" + escapeHtml(item.productName) + " × " + item.quantity + "</td><td>" + formatCurrency(item.amount) + "</td></tr>"
+  ).join("");
+  const pageRule = "@page{size:" + dimensions.width / 1000 + "mm " + dimensions.height / 1000 + "mm;margin:0}";
+  return "<!doctype html><html><head><meta charset=\"utf-8\"><title>Return " + escapeHtml(record.returnNumber) + "</title><style>" +
+    pageRule + "*{box-sizing:border-box}html,body{margin:0;padding:0;color:#222;font:12px/1.4 Arial,sans-serif}.receipt{width:" + (invoice ? "100%" : dimensions.cssWidth + "mm") + ";margin:auto;padding:" + (invoice ? "0" : "2mm")}h1,.heading{text-align:center}h1{font-size:18px;margin:0}.shop-details{text-align:center;font-size:9px}.heading{font-weight:bold;margin:8px 0}.rule{border-top:1px dashed #777;margin:8px 0}.meta,.total{display:flex;justify-content:space-between;gap:8px;margin:5px 0}table{width:100%;border-collapse:collapse}td{padding:4px 0;vertical-align:top}td:last-child{text-align:right;white-space:nowrap}.total{font-weight:bold;border-top:1px solid #222;padding-top:8px}.thanks{text-align:center;margin-top:12px;font-weight:bold}" +
+    "</style></head><body><main class=\"receipt\"><h1>" + escapeHtml(settings.shopName || "My Shop") + "</h1>" +
+    (shopDetails ? "<div class=\"shop-details\">" + shopDetails + "</div>" : "") +
+    "<div class=\"heading\">RETURN / REFUND RECEIPT</div><div class=\"rule\"></div><div class=\"meta\"><span>Return ID</span><strong>" + escapeHtml(record.returnNumber) + "</strong></div><div class=\"meta\"><span>Original sale</span><strong>" + escapeHtml(record.originalReceipt) + "</strong></div><div class=\"meta\"><span>Date</span><strong>" + escapeHtml(record.date) + "</strong></div><div class=\"rule\"></div><table><tbody>" + rows + "</tbody></table><div class=\"rule\"></div><div class=\"total\"><span>REFUND TOTAL</span><strong>" + formatCurrency(record.refundTotal) + "</strong></div><div class=\"meta\"><span>Refund method</span><strong>" + escapeHtml(record.refundMethod) + "</strong></div><div class=\"meta\"><span>Reason</span><strong>" + escapeHtml(record.reason) + "</strong></div><div class=\"rule\"></div><div class=\"thanks\">" + escapeHtml(settings.receiptFooter || "Return recorded. Thank you.") + "</div></main></body></html>";
+}
+
+function downloadReceipt(sale: CompletedSale, settings: ShopSettings) {
+  const file = new Blob([createReceiptHtml(sale, settings)], { type: "text/html;charset=utf-8" });
   const url = URL.createObjectURL(file);
   const link = document.createElement("a");
   link.href = url;
-  link.download = `CHIC-BY-TOTO-${sale.receiptNumber}.html`;
+  link.download = (settings.shopName || "POS").replace(/[^a-z0-9]+/gi, "-") + "-" + sale.receiptNumber + ".html";
   document.body.appendChild(link);
   link.click();
   link.remove();
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function printReceipt(sale: CompletedSale) {
-  void sendToPrinter(createReceiptHtml(sale), "receipt", { width: 80000, height: Math.max(120000, 70000 + sale.items.length * 9000) });
+function printReceipt(sale: CompletedSale, settings: ShopSettings) {
+  const pageSize = receiptDimensions(settings, sale.items.length);
+  void sendToPrinter(createReceiptHtml(sale, settings), "receipt", { width: pageSize.width, height: pageSize.height }, settings.receiptPrinter, settings.receiptCopies);
 }
 
-function BillingPage({ products, customers, onCompleteSale, onExit }: { products: Product[]; customers: Customer[]; onExit: () => void; onCompleteSale: (sale: CompletedSale) => Promise<{ products: Product[]; customers: Customer[]; sales: CompletedSale[]; returns: ReturnRecord[]; expenses: ExpenseRecord[]; stockMovements: StockMovement[] }> }) {
+function printReturnReceipt(record: ReturnRecord, settings: ShopSettings) {
+  const pageSize = receiptDimensions(settings, record.items.length);
+  void sendToPrinter(createReturnReceiptHtml(record, settings), "receipt", { width: pageSize.width, height: pageSize.height }, settings.receiptPrinter, settings.receiptCopies);
+}
+
+function BillingPage({ products, customers, settings, onCompleteSale, onExit }: { products: Product[]; customers: Customer[]; settings: ShopSettings; onExit: () => void; onCompleteSale: (sale: CompletedSale) => Promise<{ products: Product[]; customers: Customer[]; sales: CompletedSale[]; returns: ReturnRecord[]; expenses: ExpenseRecord[]; stockMovements: StockMovement[] }> }) {
   const [search, setSearch] = useState("");
   const [cart, setCart] = useState<CartItem[]>([]);
   const [message, setMessage] = useState("");
@@ -310,7 +365,7 @@ function BillingPage({ products, customers, onCompleteSale, onExit }: { products
                   {completedSale.paymentMethod === "Cash" && <><div className="receipt-line"><span>Cash received</span><strong>{formatCurrency(completedSale.amountReceived)}</strong></div><div className="receipt-line"><span>Change</span><strong>{formatCurrency(completedSale.change)}</strong></div></>}
                   <div className="receipt-rule" /><p className="receipt-thanks">Thank you for shopping!</p>
                 </div>
-                <div className="receipt-footer-actions"><button className="secondary-action" onClick={() => downloadReceipt(completedSale)}>Download receipt</button><button className="checkout-button" onClick={() => printReceipt(completedSale)}>Print receipt</button></div><button className="receipt-close-action" onClick={() => setCompletedSale(null)}>New sale</button>
+                <div className="receipt-footer-actions"><button className="secondary-action" onClick={() => downloadReceipt(completedSale, settings)}>Download receipt</button><button className="checkout-button" onClick={() => printReceipt(completedSale, settings)}>Print receipt</button></div><button className="receipt-close-action" onClick={() => setCompletedSale(null)}>New sale</button>
               </div>
             </div>
           )}
@@ -471,19 +526,33 @@ function BarcodeGraphic({ value }: { value: string }) {
   return <svg ref={svgRef} className="barcode-graphic" role="img" aria-label={"Barcode " + value} />;
 }
 
-function BarcodeLabelsPage({ products }: { products: Product[] }) {
+function BarcodeLabelsPage({ products, settings }: { products: Product[]; settings: ShopSettings }) {
   const [search, setSearch] = useState("");
   const [copies, setCopies] = useState<Record<number, number>>({});
   const filtered = products.filter((product) => product.name.toLowerCase().includes(search.toLowerCase()) || product.barcode.includes(search.trim()));
   const selected = products.filter((product) => (copies[product.id] ?? 0) > 0);
   const totalLabels = selected.reduce((sum, product) => sum + (copies[product.id] ?? 0), 0);
   const labels = selected.flatMap((product) => Array.from({ length: Math.min(copies[product.id] ?? 0, 500) }, (_, index) => ({ product, key: product.id + "-" + index })));
+  const labelWidth = Math.max(10, Math.min(210, Number(settings.labelWidth) || 31.75));
+  const labelHeight = Math.max(10, Math.min(297, Number(settings.labelHeight) || 25.9));
+  const labelGap = Math.max(0, Math.min(20, Number(settings.labelGap) || 0));
+  const labelPitch = labelHeight + labelGap;
 
   function createLabelsHtml() {
     const printLabels = Array.from(document.querySelectorAll(".barcode-print-label"));
     if (printLabels.length === 0) return null;
     const labelMarkup = printLabels.map((label) => label.outerHTML).join("");
-    return '<!doctype html><html><head><meta charset="utf-8"><title>Chic by Toto barcode labels</title><style>@page{size:31.75mm 25.9mm;margin:0}*{box-sizing:border-box}html,body{margin:0;padding:0}.barcode-label{width:31.75mm;height:25.9mm;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:space-around;padding:1mm;font-family:Arial,sans-serif;background:#fff;color:#111;page-break-after:always;break-after:page}.barcode-label-name{width:100%;font-size:7pt;font-weight:700;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.barcode-graphic{display:block;width:100%;max-height:14mm}.barcode-label-price{font-size:7pt;font-weight:700;text-align:center}@media screen{body{padding:12px;background:#eee}.barcode-label{margin:0 auto 12px;box-shadow:0 1px 5px #999}}</style></head><body>' + labelMarkup + '</body></html>';
+    const templateClass = settings.labelTemplate || "name-barcode-price";
+    const hideName = templateClass === "barcode-price" || templateClass === "barcode-only";
+    const hidePrice = templateClass === "name-barcode" || templateClass === "barcode-only";
+    const css = "@page{size:" + labelWidth + "mm " + labelPitch + "mm;margin:0}" +
+      "*{box-sizing:border-box}html,body{margin:0;padding:0;width:" + labelWidth + "mm;background:#fff;color:#111;font-family:Arial,sans-serif}" +
+      ".barcode-label{width:" + labelWidth + "mm;height:" + labelHeight + "mm;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:space-around;padding:1mm;margin:0;background:#fff;color:#111;page-break-after:always;break-after:page}" +
+      ".barcode-label-name{display:" + (hideName ? "none" : "block") + ";width:100%;font-size:7pt;font-weight:700;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}" +
+      ".barcode-graphic{display:block;width:96%;max-height:" + Math.max(5, labelHeight - 9) + "mm}" +
+      ".barcode-label-price{display:" + (hidePrice ? "none" : "block") + ";font-size:7pt;font-weight:700;text-align:center}" +
+      "@media print{html,body{margin:0;padding:0}}";
+    return "<!doctype html><html><head><meta charset=\"utf-8\"><title>POS barcode labels</title><style>" + css + "</style></head><body>" + labelMarkup + "</body></html>";
   }
 
   function downloadLabels() {
@@ -493,21 +562,21 @@ function BarcodeLabelsPage({ products }: { products: Product[] }) {
     const url = URL.createObjectURL(file);
     const link = document.createElement("a");
     link.href = url;
-    link.download = "CHIC-BY-TOTO-BARCODE-LABELS.html";
+    link.download = "POS-BARCODE-LABELS.html";
     document.body.appendChild(link);
     link.click();
     link.remove();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   function printLabelsDirectly() {
     const html = createLabelsHtml();
-    if (html) void sendToPrinter(html, "label", { width: 31750, height: 25900 });
+    if (html) void sendToPrinter(html, "label", { width: Math.round(labelWidth * 1000), height: Math.round(labelPitch * 1000) }, settings.labelPrinter, 1);
   }
 
   return (
     <div className="barcode-labels-page">
-      <div className="page-heading"><div><p className="eyebrow">PRINTING TOOLS</p><h1>Barcode labels</h1><p className="page-subtitle">Select products and print product stickers on your Zebra label printer.</p></div><span className="date-chip">31.75 × 25.9 mm</span></div>
+      <div className="page-heading"><div><p className="eyebrow">PRINTING TOOLS</p><h1>Barcode labels</h1><p className="page-subtitle">Select products and print product stickers on your configured label printer.</p></div><span className="date-chip">{labelWidth} × {labelHeight} mm</span></div>
       <div className="barcode-labels-layout">
         <section className="content-card barcode-selection-card">
           <div className="card-heading"><div><h2>Select products</h2><p>Enter how many labels you need for each item.</p></div></div>
@@ -522,35 +591,36 @@ function BarcodeLabelsPage({ products }: { products: Product[] }) {
           <div className="barcode-print-summary"><span>{selected.length} products · {totalLabels} labels</span><div className="barcode-output-actions"><button className="secondary-action" type="button" disabled={totalLabels === 0} onClick={downloadLabels}>Download labels</button><button className="checkout-button" type="button" disabled={totalLabels === 0} onClick={printLabelsDirectly}>Print directly <span>→</span></button></div></div>
         </section>
         <section className="content-card barcode-instructions-card">
-          <div className="card-heading"><div><h2>Printer setup</h2><p>Recommended settings for your Zebra printer.</p></div></div>
-          <div className="printer-setting"><span>Label width</span><strong>31.75 mm</strong></div>
-          <div className="printer-setting"><span>Label height</span><strong>25.9 mm</strong></div>
-          <div className="printer-setting"><span>Gap between labels</span><strong>3.18 mm</strong></div>
+          <div className="card-heading"><div><h2>Printer setup</h2><p>Configured media dimensions and printer details.</p></div></div>
+          <div className="printer-setting"><span>Label width</span><strong>{labelWidth} mm</strong></div>
+          <div className="printer-setting"><span>Label height</span><strong>{labelHeight} mm</strong></div>
+          <div className="printer-setting"><span>Gap / pitch addition</span><strong>{labelGap} mm</strong></div>
+          <div className="printer-setting"><span>Printer</span><strong>{settings.labelPrinter || "Windows default printer"}</strong></div>
           <div className="printer-setting"><span>Barcode type</span><strong>Code 128</strong></div>
-          <div className="printer-help"><strong>Before printing</strong><ol><li>In Zebra driver, create a custom label size of 31.75 × 25.9 mm.</li><li>Choose labels with gaps (web sensing).</li><li>Set the print method to match your label roll and ribbon.</li><li>Calibrate the printer after loading this label roll.</li><li>In the print dialog, select the Zebra printer and 100% scale. Disable headers and footers.</li></ol></div>
-          <p className="printer-note">The 3.18 mm gap is the physical space between labels. It is configured in the printer/media setup, not added to the 32 × 25 mm artwork.</p>
+          <div className="printer-help"><strong>Before printing</strong><ol><li>Configure the same label width, height and gap in the Zebra Windows driver.</li><li>Use gap / web sensing for labels with a physical gap.</li><li>Calibrate the printer after loading the label roll.</li><li>Confirm the correct printer and media size with a one-label test before a full batch.</li></ol></div>
+          <p className="printer-note">The configured page pitch includes label height plus the gap. Printer-driver media calibration must match the physical roll; software cannot replace printer calibration.</p>
         </section>
       </div>
       <section className="content-card barcode-preview-card">
         <div className="card-heading"><div><h2>Label preview</h2><p>Preview of the selected product sticker.</p></div></div>
-        {selected[0] ? <div className="barcode-preview-stage"><div className="barcode-label">
-          <div className="barcode-label-name">{selected[0].name}</div>
+        {selected[0] ? <div className="barcode-preview-stage"><div className="barcode-label" style={{ width: labelWidth + "mm", height: labelHeight + "mm" }}>
+          {settings.labelTemplate !== "barcode-price" && settings.labelTemplate !== "barcode-only" && <div className="barcode-label-name">{selected[0].name}</div>}
           <BarcodeGraphic value={selected[0].barcode} />
-          <div className="barcode-label-price">{formatCurrency(selected[0].price)}</div>
+          {settings.labelTemplate !== "name-barcode" && settings.labelTemplate !== "barcode-only" && <div className="barcode-label-price">{formatCurrency(selected[0].price)}</div>}
         </div></div> : <div className="inventory-empty">Choose a product and enter at least one copy to preview its label.</div>}
       </section>
       <div className="barcode-print-area" aria-hidden="true">
         {labels.map(({ product, key }) => <div className="barcode-label barcode-print-label" key={key}>
-          <div className="barcode-label-name">{product.name}</div>
+          {settings.labelTemplate !== "barcode-price" && settings.labelTemplate !== "barcode-only" && <div className="barcode-label-name">{product.name}</div>}
           <BarcodeGraphic value={product.barcode} />
-          <div className="barcode-label-price">{formatCurrency(product.price)}</div>
+          {settings.labelTemplate !== "name-barcode" && settings.labelTemplate !== "barcode-only" && <div className="barcode-label-price">{formatCurrency(product.price)}</div>}
         </div>)}
       </div>
     </div>
   );
 }
 
-function SalesHistoryPage({ sales }: { sales: CompletedSale[] }) {
+function SalesHistoryPage({ sales, settings }: { sales: CompletedSale[]; settings: ShopSettings }) {
   const [search, setSearch] = useState("");
   const [selectedSale, setSelectedSale] = useState<CompletedSale | null>(null);
   const filteredSales = sales.filter((sale) =>
@@ -595,7 +665,7 @@ function SalesHistoryPage({ sales }: { sales: CompletedSale[] }) {
           <div className="receipt-dialog">
             <div className="receipt-actions"><strong id="history-receipt-title">Saved sale</strong><button onClick={() => setSelectedSale(null)} aria-label="Close receipt">×</button></div>
             <div className="receipt-paper">
-              <h2>CHIC BY TOTO</h2><p>SALES RECEIPT</p>
+              <h2>{settings.shopName}</h2><p>SALES RECEIPT</p>
               <div className="receipt-rule" />
               <div className="receipt-meta"><span>Receipt</span><strong>{selectedSale.receiptNumber}</strong></div>
               <div className="receipt-meta"><span>Date</span><strong>{selectedSale.date}</strong></div>
@@ -611,7 +681,7 @@ function SalesHistoryPage({ sales }: { sales: CompletedSale[] }) {
               {selectedSale.paymentMethod === "Cash" && <><div className="receipt-line"><span>Cash received</span><strong>{formatCurrency(selectedSale.amountReceived)}</strong></div><div className="receipt-line"><span>Change</span><strong>{formatCurrency(selectedSale.change)}</strong></div></>}
               <div className="receipt-rule" /><p className="receipt-thanks">Thank you for shopping!</p>
             </div>
-            <div className="receipt-footer-actions"><button className="secondary-action" onClick={() => downloadReceipt(selectedSale)}>Download receipt</button><button className="checkout-button" onClick={() => printReceipt(selectedSale)}>Print receipt</button></div><button className="receipt-close-action" onClick={() => setSelectedSale(null)}>Close</button>
+            <div className="receipt-footer-actions"><button className="secondary-action" onClick={() => downloadReceipt(selectedSale, settings)}>Download receipt</button><button className="checkout-button" onClick={() => printReceipt(selectedSale, settings)}>Print receipt</button></div><button className="receipt-close-action" onClick={() => setSelectedSale(null)}>Close</button>
           </div>
         </div>
       )}
@@ -619,7 +689,7 @@ function SalesHistoryPage({ sales }: { sales: CompletedSale[] }) {
   );
 }
 
-function ReturnsPage({ sales, returns, onProcess }: { sales: CompletedSale[]; returns: ReturnRecord[]; onProcess: (record: ReturnRecord) => boolean }) {
+function ReturnsPage({ sales, returns, settings, onProcess }: { sales: CompletedSale[]; returns: ReturnRecord[]; settings: ShopSettings; onProcess: (record: ReturnRecord) => boolean }) {
   const [receiptNumber, setReceiptNumber] = useState("");
   const [quantities, setQuantities] = useState<Record<number, string>>({});
   const [refundMethod, setRefundMethod] = useState("Cash");
@@ -687,7 +757,7 @@ function ReturnsPage({ sales, returns, onProcess }: { sales: CompletedSale[]; re
           </tbody></table></div>
         </section>
       </div>
-      {lastReturn && <div className="receipt-overlay" role="dialog" aria-modal="true" aria-labelledby="return-confirm-title"><div className="receipt-dialog"><div className="receipt-actions"><strong id="return-confirm-title">Return completed</strong><button onClick={() => setLastReturn(null)} aria-label="Close return confirmation">×</button></div><div className="receipt-paper"><h2>CHIC BY TOTO</h2><p>RETURN / REFUND RECEIPT</p><div className="receipt-rule" /><div className="receipt-meta"><span>Return ID</span><strong>{lastReturn.returnNumber}</strong></div><div className="receipt-meta"><span>Original sale</span><strong>{lastReturn.originalReceipt}</strong></div><div className="receipt-meta"><span>Date</span><strong>{lastReturn.date}</strong></div><div className="receipt-rule" />{lastReturn.items.map((item) => <div className="receipt-line" key={item.productId}><span>{item.productName} × {item.quantity}</span><strong>{formatCurrency(item.amount)}</strong></div>)}<div className="receipt-rule" /><div className="receipt-line receipt-grand-total"><span>REFUND TOTAL</span><strong>{formatCurrency(lastReturn.refundTotal)}</strong></div><div className="receipt-line"><span>Method</span><strong>{lastReturn.refundMethod}</strong></div><div className="receipt-rule" /><p className="receipt-thanks">Return recorded. Thank you.</p></div><div className="receipt-footer-actions"><button className="secondary-action" onClick={() => setLastReturn(null)}>Close</button><button className="checkout-button" onClick={() => window.print()}>Print return receipt</button></div></div></div>}
+      {lastReturn && <div className="receipt-overlay" role="dialog" aria-modal="true" aria-labelledby="return-confirm-title"><div className="receipt-dialog"><div className="receipt-actions"><strong id="return-confirm-title">Return completed</strong><button onClick={() => setLastReturn(null)} aria-label="Close return confirmation">×</button></div><div className="receipt-paper"><h2>{settings.shopName}</h2><p>RETURN / REFUND RECEIPT</p><div className="receipt-rule" /><div className="receipt-meta"><span>Return ID</span><strong>{lastReturn.returnNumber}</strong></div><div className="receipt-meta"><span>Original sale</span><strong>{lastReturn.originalReceipt}</strong></div><div className="receipt-meta"><span>Date</span><strong>{lastReturn.date}</strong></div><div className="receipt-rule" />{lastReturn.items.map((item) => <div className="receipt-line" key={item.productId}><span>{item.productName} × {item.quantity}</span><strong>{formatCurrency(item.amount)}</strong></div>)}<div className="receipt-rule" /><div className="receipt-line receipt-grand-total"><span>REFUND TOTAL</span><strong>{formatCurrency(lastReturn.refundTotal)}</strong></div><div className="receipt-line"><span>Method</span><strong>{lastReturn.refundMethod}</strong></div><div className="receipt-rule" /><p className="receipt-thanks">Return recorded. Thank you.</p></div><div className="receipt-footer-actions"><button className="secondary-action" onClick={() => setLastReturn(null)}>Close</button><button className="checkout-button" onClick={() => printReturnReceipt(lastReturn, settings)}>Print return receipt</button></div></div></div>}
     </div>
   );
 }
@@ -1020,11 +1090,19 @@ function App() {
   const [backupMessage, setBackupMessage] = useState("");
   const [shopSettings, setShopSettings] = useState<ShopSettings>(DEFAULT_SETTINGS);
   const [settingsMessage, setSettingsMessage] = useState("");
+  const [availablePrinters, setAvailablePrinters] = useState<string[]>([]);
   const [databaseReady, setDatabaseReady] = useState(false);
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
     let cancelled = false;
+    if (window.posPrint?.getPrinters) {
+      void window.posPrint.getPrinters().then((printers) => {
+        if (!cancelled) setAvailablePrinters(printers);
+      }).catch(() => {
+        if (!cancelled) setAvailablePrinters([]);
+      });
+    }
     async function connectDatabase() {
       try {
         const sr = await fetch("/api/settings");
@@ -1235,7 +1313,7 @@ function App() {
 
         <section className="page-content">
           {activePage === "Billing" ? (
-            <BillingPage products={products} customers={customers} onCompleteSale={completeSale} onExit={() => setActivePage("Dashboard")} />
+            <BillingPage products={products} customers={customers} settings={shopSettings} onCompleteSale={completeSale} onExit={() => setActivePage("Dashboard")} />
           ) : activePage === "Products" ? (
             <ProductsPage products={products} onSave={saveProduct} onDelete={deleteProduct} />
           ) : activePage === "Inventory" ? (
@@ -1243,11 +1321,11 @@ function App() {
           ) : activePage === "Customers" ? (
             <CustomersPage customers={customers} sales={sales} onSave={saveCustomer} onDelete={deleteCustomer} />
           ) : activePage === "Barcode Labels" ? (
-            <BarcodeLabelsPage products={products} />
+            <BarcodeLabelsPage products={products} settings={shopSettings} />
           ) : activePage === "Sales History" ? (
-            <SalesHistoryPage sales={sales} />
+            <SalesHistoryPage sales={sales} settings={shopSettings} />
           ) : activePage === "Returns & Refunds" ? (
-            <ReturnsPage sales={sales} returns={returns} onProcess={processReturn} />
+            <ReturnsPage sales={sales} returns={returns} settings={shopSettings} onProcess={processReturn} />
           ) : activePage === "Expenses & Profit Reports" ? (
             <ExpensesReportsPage sales={sales} returns={returns} expenses={expenses} onSaveExpense={saveExpense} onDeleteExpense={deleteExpense} />
           ) : activePage === "Dashboard" ? (
@@ -1304,7 +1382,7 @@ function App() {
               <div className="page-heading">
                 <div><p className="eyebrow">SYSTEM</p><h1>Settings</h1><p className="page-subtitle">Store configuration and data protection.</p></div>
               </div>
-              <form className="content-card" onSubmit={saveShopSettings} style={{maxWidth:900,padding:24,marginBottom:18}}><div className="card-heading"><div><h2>Shop profile</h2><p>Details printed on this shop's receipts.</p></div></div><div className="catalogue-form"><label>Shop name *<input required value={shopSettings.shopName} onChange={e=>setShopSettings({...shopSettings,shopName:e.target.value})}/></label><label>Address<input value={shopSettings.address} onChange={e=>setShopSettings({...shopSettings,address:e.target.value})}/></label><div className="catalogue-two-fields"><label>Phone<input value={shopSettings.phone} onChange={e=>setShopSettings({...shopSettings,phone:e.target.value})}/></label><label>Email<input type="email" value={shopSettings.email} onChange={e=>setShopSettings({...shopSettings,email:e.target.value})}/></label></div><div className="catalogue-two-fields"><label>Tax / VAT number<input value={shopSettings.taxNumber} onChange={e=>setShopSettings({...shopSettings,taxNumber:e.target.value})}/></label><label>Currency<select value={shopSettings.currencyCode} onChange={e=>{const c=e.target.value;setShopSettings({...shopSettings,currencyCode:c,currencyLocale:c==="KWD"?"en-KW":c==="INR"?"en-IN":c==="USD"?"en-US":c==="EUR"?"de-DE":"en-GB"});}}><option value="KWD">KWD</option><option value="INR">INR</option><option value="USD">USD</option><option value="EUR">EUR</option><option value="GBP">GBP</option></select></label></div><div className="card-heading"><div><h2>Receipt & label formats</h2><p>Set paper and sticker dimensions.</p></div></div><div className="catalogue-two-fields"><label>Receipt width<select value={shopSettings.receiptWidth} onChange={e=>setShopSettings({...shopSettings,receiptWidth:Number(e.target.value)})}><option value="58">58 mm</option><option value="80">80 mm</option><option value="210">A4</option></select></label><label>Receipt template<select value={shopSettings.receiptTemplate} onChange={e=>setShopSettings({...shopSettings,receiptTemplate:e.target.value})}><option value="thermal">Thermal</option><option value="compact">Compact</option><option value="invoice">A4 invoice</option></select></label></div><div className="catalogue-two-fields"><label>Label width (mm)<input type="number" min="10" max="210" step="0.01" value={shopSettings.labelWidth} onChange={e=>setShopSettings({...shopSettings,labelWidth:Number(e.target.value)})}/></label><label>Label height (mm)<input type="number" min="10" max="297" step="0.01" value={shopSettings.labelHeight} onChange={e=>setShopSettings({...shopSettings,labelHeight:Number(e.target.value)})}/></label></div><div className="catalogue-two-fields"><label>Label gap (mm)<input type="number" min="0" max="20" step="0.01" value={shopSettings.labelGap} onChange={e=>setShopSettings({...shopSettings,labelGap:Number(e.target.value)})}/></label><label>Label template<select value={shopSettings.labelTemplate} onChange={e=>setShopSettings({...shopSettings,labelTemplate:e.target.value})}><option value="name-barcode-price">Name + barcode + price</option><option value="barcode-price">Barcode + price</option><option value="name-barcode">Name + barcode</option><option value="barcode-only">Barcode only</option></select></label></div><div className="catalogue-two-fields"><label>Receipt printer name<input value={shopSettings.receiptPrinter} onChange={e=>setShopSettings({...shopSettings,receiptPrinter:e.target.value})}/></label><label>Label printer name<input value={shopSettings.labelPrinter} onChange={e=>setShopSettings({...shopSettings,labelPrinter:e.target.value})}/></label></div><label>Receipt footer<input value={shopSettings.receiptFooter} onChange={e=>setShopSettings({...shopSettings,receiptFooter:e.target.value})}/></label></div><div className="form-actions"><button className="checkout-button" type="submit">Save shop settings</button></div>{settingsMessage&&<p role="status">{settingsMessage}</p>}</form><section className="content-card" style={{ maxWidth: 760, padding: 24 }}>
+              <form className="content-card" onSubmit={saveShopSettings} style={{maxWidth:900,padding:24,marginBottom:18}}><div className="card-heading"><div><h2>Shop profile</h2><p>Details printed on this shop's receipts.</p></div></div><div className="catalogue-form"><label>Shop name *<input required value={shopSettings.shopName} onChange={e=>setShopSettings({...shopSettings,shopName:e.target.value})}/></label><label>Address<input value={shopSettings.address} onChange={e=>setShopSettings({...shopSettings,address:e.target.value})}/></label><div className="catalogue-two-fields"><label>Phone<input value={shopSettings.phone} onChange={e=>setShopSettings({...shopSettings,phone:e.target.value})}/></label><label>Email<input type="email" value={shopSettings.email} onChange={e=>setShopSettings({...shopSettings,email:e.target.value})}/></label></div><div className="catalogue-two-fields"><label>Tax / VAT number<input value={shopSettings.taxNumber} onChange={e=>setShopSettings({...shopSettings,taxNumber:e.target.value})}/></label><label>Currency<select value={shopSettings.currencyCode} onChange={e=>{const c=e.target.value;setShopSettings({...shopSettings,currencyCode:c,currencyLocale:c==="KWD"?"en-KW":c==="INR"?"en-IN":c==="USD"?"en-US":c==="EUR"?"de-DE":"en-GB"});}}><option value="KWD">KWD</option><option value="INR">INR</option><option value="USD">USD</option><option value="EUR">EUR</option><option value="GBP">GBP</option></select></label></div><div className="card-heading"><div><h2>Receipt & label formats</h2><p>Set paper and sticker dimensions.</p></div></div><div className="catalogue-two-fields"><label>Receipt width<select value={shopSettings.receiptWidth} onChange={e=>setShopSettings({...shopSettings,receiptWidth:Number(e.target.value)})}><option value="58">58 mm</option><option value="80">80 mm</option><option value="210">A4</option></select></label><label>Receipt template<select value={shopSettings.receiptTemplate} onChange={e=>setShopSettings({...shopSettings,receiptTemplate:e.target.value})}><option value="thermal">Thermal</option><option value="compact">Compact</option><option value="invoice">A4 invoice</option></select></label></div><div className="catalogue-two-fields"><label>Label width (mm)<input type="number" min="10" max="210" step="0.01" value={shopSettings.labelWidth} onChange={e=>setShopSettings({...shopSettings,labelWidth:Number(e.target.value)})}/></label><label>Label height (mm)<input type="number" min="10" max="297" step="0.01" value={shopSettings.labelHeight} onChange={e=>setShopSettings({...shopSettings,labelHeight:Number(e.target.value)})}/></label></div><div className="catalogue-two-fields"><label>Label gap (mm)<input type="number" min="0" max="20" step="0.01" value={shopSettings.labelGap} onChange={e=>setShopSettings({...shopSettings,labelGap:Number(e.target.value)})}/></label><label>Label template<select value={shopSettings.labelTemplate} onChange={e=>setShopSettings({...shopSettings,labelTemplate:e.target.value})}><option value="name-barcode-price">Name + barcode + price</option><option value="barcode-price">Barcode + price</option><option value="name-barcode">Name + barcode</option><option value="barcode-only">Barcode only</option></select></label></div><div className="catalogue-two-fields"><label>Receipt printer<select value={shopSettings.receiptPrinter} onChange={e=>setShopSettings({...shopSettings,receiptPrinter:e.target.value})}><option value="">Windows default printer</option>{shopSettings.receiptPrinter && !availablePrinters.includes(shopSettings.receiptPrinter) && <option value={shopSettings.receiptPrinter}>{shopSettings.receiptPrinter} (not detected)</option>}{availablePrinters.map(printer=><option key={printer} value={printer}>{printer}</option>)}</select></label><label>Label printer<select value={shopSettings.labelPrinter} onChange={e=>setShopSettings({...shopSettings,labelPrinter:e.target.value})}><option value="">Windows default printer</option>{shopSettings.labelPrinter && !availablePrinters.includes(shopSettings.labelPrinter) && <option value={shopSettings.labelPrinter}>{shopSettings.labelPrinter} (not detected)</option>}{availablePrinters.map(printer=><option key={printer} value={printer}>{printer}</option>)}</select></label></div><div className="catalogue-two-fields"><label>Receipt copies<input type="number" min="1" max="5" step="1" value={shopSettings.receiptCopies} onChange={e=>setShopSettings({...shopSettings,receiptCopies:Math.max(1,Math.min(5,Number(e.target.value)||1))})}/></label><label>Receipt footer<input value={shopSettings.receiptFooter} onChange={e=>setShopSettings({...shopSettings,receiptFooter:e.target.value})}/></label></div></div><div className="form-actions"><button className="checkout-button" type="submit">Save shop settings</button></div>{settingsMessage&&<p role="status">{settingsMessage}</p>}</form><section className="content-card" style={{ maxWidth: 760, padding: 24 }}>
                 <div className="card-heading">
                   <div><h2>Data backup</h2><p>Create a consistent backup of the live SQLite database.</p></div>
                 </div>
