@@ -28,8 +28,15 @@ async function startLocalApi() {
 }
 
 
+ipcMain.handle("pos:get-printers", async (event) => {
+  const hostWindow = BrowserWindow.fromWebContents(event.sender);
+  if (!hostWindow) throw new Error("The POS window is unavailable.");
+  const printers = await hostWindow.webContents.getPrintersAsync();
+  return printers.map(item => item.name || item.displayName).filter(Boolean);
+});
+
 ipcMain.handle("pos:print", async (event, request) => {
-  const { html, printerType, pageSize } = request ?? {};
+  const { html, printerType, pageSize, printerName, copies = 1 } = request ?? {};
   if (typeof html !== "string" || html.length > 5_000_000) {
     throw new Error("Invalid or oversized print document.");
   }
@@ -41,14 +48,12 @@ ipcMain.handle("pos:print", async (event, request) => {
   if (!hostWindow) throw new Error("The POS window is unavailable.");
 
   const printers = await hostWindow.webContents.getPrintersAsync();
-  const expectedName = printerType === "receipt" ? "Epson TM-T20III" : "Zebra ZD220T";
-  const printer = printers.find((item) =>
-    (item.name || "").toLowerCase().includes(expectedName.toLowerCase())
-    || (item.displayName || "").toLowerCase().includes(expectedName.toLowerCase())
-  );
-  if (!printer) {
-    throw new Error(expectedName + " is not installed or is unavailable. Check Windows printer settings.");
-  }
+  const expectedName = typeof printerName === "string" ? printerName.trim() : "";
+  const printer = expectedName
+    ? printers.find(item => item.name === expectedName || item.displayName === expectedName)
+    : printers.find(item => item.isDefault) || printers[0];
+  if (!printer) throw new Error("No Windows printer is installed or available. Check Windows printer settings.");
+  const copyCount = Math.max(1, Math.min(5, Number.isInteger(copies) ? copies : 1));
 
   const printWindow = new BrowserWindow({
     show: false,
@@ -64,6 +69,7 @@ ipcMain.handle("pos:print", async (event, request) => {
         silent: true,
         printBackground: true,
         deviceName: printer.name,
+        copies: copyCount,
         margins: { marginType: "none" },
         pageSize
       }, (success, failureReason) => {
