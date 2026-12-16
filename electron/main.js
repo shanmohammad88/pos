@@ -1,5 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain } from "electron";
 import path from "node:path";
+import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { once } from "node:events";
 
@@ -11,9 +12,24 @@ let apiServer;
 let apiUrl;
 
 async function startLocalApi() {
-  // Set this before importing the database module so the database is stored
-  // outside the installed application directory and survives app updates.
-  process.env.POS_DATA_DIR = path.join(app.getPath("documents"), "CHIC BY TOTO POS Data");
+  // Keep the original CHIC BY TOTO database in place for existing installations.
+  // New installations use a generic folder that is not tied to a shop name.
+  const documentsDirectory = app.getPath("documents");
+  const legacyDirectory = path.join(documentsDirectory, "CHIC BY TOTO POS Data");
+  const genericDirectory = path.join(documentsDirectory, "Shan Retail POS Data");
+  const legacyDatabaseExists = fs.existsSync(path.join(legacyDirectory, "retail-pos.sqlite"));
+  const genericDatabaseExists = fs.existsSync(path.join(genericDirectory, "retail-pos.sqlite"));
+
+  if (legacyDatabaseExists) {
+    process.env.POS_DATA_DIR = legacyDirectory;
+    if (genericDatabaseExists) {
+      console.warn("Both legacy and generic POS databases exist. Continuing with the established CHIC BY TOTO database to avoid switching or merging live records.");
+    }
+  } else {
+    process.env.POS_DATA_DIR = genericDirectory;
+  }
+  fs.mkdirSync(process.env.POS_DATA_DIR, { recursive: true });
+  console.log("POS data directory:", process.env.POS_DATA_DIR);
 
   const { createApp } = await import("../server/app.js");
   const apiPort = app.isPackaged ? 0 : Number(process.env.POS_API_PORT || 3001);
