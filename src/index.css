@@ -470,3 +470,6 @@ h1 { margin-bottom: 7px; font-family: Manrope, sans-serif; font-size: 27px; font
   .sales-mode .product-picker,
   .sales-mode .cart-panel { padding: 14px; }
 }
+
+/* Shop settings form */
+.catalogue-form input,.catalogue-form select{min-width:0}
