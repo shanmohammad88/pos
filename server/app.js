@@ -2,7 +2,7 @@ import express from "express";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import fs from "node:fs";
-import { db, databaseInfo, readPosData, writePosData, completeSaleAtomically } from "./database.js";
+import { db, databaseInfo, readPosData, writePosData, completeSaleAtomically, readAppSettings, writeAppSettings } from "./database.js";
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 
@@ -11,6 +11,9 @@ export function createApp({ serveFrontend = false } = {}) {
   app.disable("x-powered-by");
   app.use(express.json({ limit: "1mb" }));
 
+
+  app.get("/api/settings", (_request,response)=>{response.json({settings:readAppSettings()});});
+  app.put("/api/settings",(request,response)=>{try{response.json({settings:writeAppSettings(request.body?.settings)});}catch(error){response.status(400).json({error:error instanceof Error?error.message:"Could not save settings."});}});
 
   app.get("/api/data", (_request, response) => {
     try {
