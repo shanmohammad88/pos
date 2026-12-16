@@ -8,7 +8,10 @@ declare global {
         html: string;
         printerType: "receipt" | "label";
         pageSize: { width: number; height: number };
+        printerName?: string;
+        copies?: number;
       }) => Promise<{ success: boolean; printer: string }>;
+      getPrinters?: () => Promise<string[]>;
     };
   }
 }
@@ -1088,6 +1091,9 @@ function App() {
     return [];
   });
   const [backupMessage, setBackupMessage] = useState("");
+  const [restoreFile, setRestoreFile] = useState<File | null>(null);
+  const [restoreMessage, setRestoreMessage] = useState("");
+  const [restoreBusy, setRestoreBusy] = useState(false);
   const [shopSettings, setShopSettings] = useState<ShopSettings>(DEFAULT_SETTINGS);
   const [settingsMessage, setSettingsMessage] = useState("");
   const [availablePrinters, setAvailablePrinters] = useState<string[]>([]);
@@ -1109,11 +1115,18 @@ function App() {
         if (sr.ok) { const sj = await sr.json() as { settings?: Partial<ShopSettings> }; const loaded = { ...DEFAULT_SETTINGS, ...(sj.settings ?? {}) }; if (!cancelled) { setShopSettings(loaded); SHOP_CURRENCY=loaded.currencyCode; SHOP_LOCALE=loaded.currencyLocale; ACTIVE_SHOP_NAME=loaded.shopName || "My Shop"; } }
         const response = await fetch("/api/data");
         if (!response.ok) throw new Error("SQLite service is unavailable.");
-        const result = await response.json() as { initialized: boolean; datasets: { products: Product[]; customers: Customer[]; sales: CompletedSale[]; returns: ReturnRecord[]; expenses: ExpenseRecord[]; stockMovements: StockMovement[] } };
-        const stored = result.datasets;
-        const hasStoredData = result.initialized;
+        const result = await response.json() as {
+          initialized: boolean;
+          complete: boolean;
+          missingDatasets: string[];
+          datasets: { products: Product[]; customers: Customer[]; sales: CompletedSale[]; returns: ReturnRecord[]; expenses: ExpenseRecord[]; stockMovements: StockMovement[] }
+        };
         if (cancelled) return;
-        if (hasStoredData) {
+        if (result.initialized) {
+          if (!result.complete) {
+            throw new Error("The SQLite database has an incomplete dataset list (" + (result.missingDatasets ?? []).join(", ") + "). The POS has stopped startup to protect existing records. Make a backup before attempting recovery.");
+          }
+          const stored = result.datasets;
           setProducts(stored.products ?? []);
           setCustomers(stored.customers ?? []);
           setSales(stored.sales ?? []);
@@ -1121,15 +1134,33 @@ function App() {
           setExpenses(stored.expenses ?? []);
           setStockMovements(stored.stockMovements ?? []);
         } else {
-          const initialData = {
-            products, customers, sales, returns, expenses, stockMovements
-          };
-          const saveResponse = await fetch("/api/data", {
-            method: "PUT",
+          // Import the old browser records only when SQLite is completely empty.
+          // The server creates a safety snapshot and verifies every dataset count.
+          const initialData = { products, customers, sales, returns, expenses, stockMovements };
+          const migrationResponse = await fetch("/api/migrate", {
+            method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ datasets: initialData })
           });
-          if (!saveResponse.ok) throw new Error("Could not initialize SQLite data.");
+          const migrationResult = await migrationResponse.json() as {
+            error?: string;
+            datasets?: typeof initialData;
+            counts?: Record<string, number>;
+          };
+          if (!migrationResponse.ok || !migrationResult.datasets || !migrationResult.counts) {
+            throw new Error(migrationResult.error || "Legacy data could not be migrated safely.");
+          }
+          for (const key of ["products", "customers", "sales", "returns", "expenses", "stockMovements"] as const) {
+            if (migrationResult.counts[key] !== initialData[key].length) {
+              throw new Error("Migration verification failed for " + key + ". Do not start sales until the database has been checked.");
+            }
+          }
+          setProducts(migrationResult.datasets.products);
+          setCustomers(migrationResult.datasets.customers);
+          setSales(migrationResult.datasets.sales);
+          setReturns(migrationResult.datasets.returns);
+          setExpenses(migrationResult.datasets.expenses);
+          setStockMovements(migrationResult.datasets.stockMovements);
         }
         if (!cancelled) setDatabaseReady(true);
       } catch (error) {
@@ -1173,7 +1204,7 @@ function App() {
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = "CHIC-BY-TOTO-POS-SQLITE-BACKUP.sqlite";
+      link.download = "SHAN-RETAIL-POS-SQLITE-BACKUP.sqlite";
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -1181,6 +1212,35 @@ function App() {
       setBackupMessage("SQLite database backup downloaded successfully.");
     } catch (error) {
       setBackupMessage(error instanceof Error ? error.message : "Backup could not be created.");
+    }
+  }
+
+  async function restoreDataBackup() {
+    if (!restoreFile) {
+      setRestoreMessage("Choose a POS SQLite backup file first.");
+      return;
+    }
+    const approved = window.confirm("Restore this backup and replace the POS data currently in use? The application will first create a safety backup of the current database. Continue only if you selected the correct backup.");
+    if (!approved) return;
+
+    setRestoreBusy(true);
+    setRestoreMessage("");
+    try {
+      const response = await fetch("/api/restore", {
+        method: "POST",
+        headers: { "Content-Type": "application/octet-stream" },
+        body: restoreFile
+      });
+      const result = await response.json() as { error?: string; counts?: Record<string, number>; safetyBackupPath?: string };
+      if (!response.ok || !result.counts) {
+        throw new Error(result.error || "Database restore failed.");
+      }
+      setRestoreMessage("Restore verified. The application is reloading with the restored data.");
+      window.location.reload();
+    } catch (error) {
+      setRestoreMessage(error instanceof Error ? error.message : "Database restore failed.");
+    } finally {
+      setRestoreBusy(false);
     }
   }
   function saveProduct(product: Product) {
@@ -1407,6 +1467,19 @@ function App() {
                 <button type="button" onClick={downloadDataBackup} style={{ background: "#172554", color: "#fff", border: 0, borderRadius: 8, padding: "12px 18px", fontWeight: 600, cursor: "pointer" }}>
                   Download database backup
                 </button>
+                <div style={{ borderTop: "1px solid var(--border, #e2e8f0)", marginTop: 22, paddingTop: 18 }}>
+                  <h3 style={{ margin: "0 0 8px" }}>Restore database backup</h3>
+                  <p style={{ color: "var(--muted, #64748b)", lineHeight: 1.5, margin: "0 0 12px" }}>
+                    Select a backup created by this POS application. The current database is automatically backed up before a restore. Restore replaces the current shop records.
+                  </p>
+                  <input type="file" accept=".sqlite,.db,application/octet-stream" onChange={(event) => { setRestoreFile(event.target.files?.[0] ?? null); setRestoreMessage(""); }} />
+                  <div className="form-actions">
+                    <button type="button" disabled={!restoreFile || restoreBusy} onClick={restoreDataBackup} className="checkout-button">
+                      {restoreBusy ? "Restoring..." : "Restore selected backup"}
+                    </button>
+                  </div>
+                  {restoreMessage && <p role="status" style={{ marginTop: 10, lineHeight: 1.5 }}>{restoreMessage}</p>}
+                </div>
                 {backupMessage && <p role="status" style={{ marginTop: 14, lineHeight: 1.5 }}>{backupMessage}</p>}
                 <p style={{ color: "var(--muted, #64748b)", fontSize: 12, lineHeight: 1.5, marginTop: 18 }}>
                   Keep backup files on a separate drive or secure cloud storage. Do not delete the live database folder while the POS is running.
