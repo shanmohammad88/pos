@@ -163,6 +163,138 @@ export function readAppSettings() {
 }
 export function writeAppSettings(settings) { if (!settings || typeof settings !== "object" || Array.isArray(settings)) throw new TypeError("Settings object is required."); const allowed=["shopName","address","phone","email","taxNumber","currencyCode","currencyLocale","receiptWidth","receiptTemplate","labelWidth","labelHeight","labelGap","labelTemplate","receiptPrinter","labelPrinter","receiptCopies","receiptFooter"]; const save=db.prepare("INSERT INTO app_settings (setting_key,setting_value,updated_at) VALUES (?,?,?) ON CONFLICT(setting_key) DO UPDATE SET setting_value=excluded.setting_value,updated_at=excluded.updated_at"); const tx=db.transaction(()=>{for(const key of allowed) if(settings[key]!==undefined) save.run(key,JSON.stringify(settings[key]),Date.now());}); tx(); return readAppSettings(); }
 
+
+export async function migrateLegacyPosData(datasets) {
+  if (!datasets || typeof datasets !== "object" || Array.isArray(datasets)) {
+    throw new TypeError("A legacy datasets object is required.");
+  }
+  for (const key of allowedDatasets) {
+    if (!Array.isArray(datasets[key])) {
+      throw new TypeError("Legacy dataset is missing or invalid: " + key);
+    }
+  }
+
+  const existingRows = db.prepare("SELECT COUNT(*) AS count FROM pos_datasets").get().count;
+  if (existingRows !== 0) {
+    throw new Error("Migration stopped because this database already contains POS data. Existing records were not changed.");
+  }
+
+  const backupDirectory = path.join(dataDirectory, "Backups");
+  fs.mkdirSync(backupDirectory, { recursive: true });
+  const backupPath = path.join(backupDirectory, "PRE-MIGRATION-" + new Date().toISOString().replace(/[:.]/g, "-") + ".sqlite");
+  await db.backup(backupPath);
+
+  const migrated = writePosData(datasets);
+  const counts = Object.fromEntries(allowedDatasets.map((key) => [key, migrated[key].length]));
+  const expectedCounts = Object.fromEntries(allowedDatasets.map((key) => [key, datasets[key].length]));
+  for (const key of allowedDatasets) {
+    if (counts[key] !== expectedCounts[key]) {
+      throw new Error("Migration verification failed for " + key + ". The pre-migration backup was preserved at " + backupPath);
+    }
+  }
+  return { datasets: migrated, counts, backupPath };
+}
+
+export async function restoreDatabaseFromBackup(backupPath) {
+  const resolvedBackupPath = path.resolve(backupPath);
+  if (resolvedBackupPath === path.resolve(databasePath)) {
+    throw new Error("The live database cannot be used as its own restore file.");
+  }
+
+  const requiredTables = [
+    "schema_migrations", "app_settings", "products", "customers", "sales",
+    "sale_items", "inventory_movements", "returns", "return_items",
+    "expenses", "pos_datasets"
+  ];
+  const source = new Database(resolvedBackupPath, { readonly: true, fileMustExist: true });
+  let expectedCounts;
+  let sourceSchemaVersion;
+  try {
+    const integrity = source.pragma("integrity_check", { simple: true });
+    if (integrity !== "ok") throw new Error("The selected backup failed SQLite integrity_check.");
+    const tableNames = new Set(source.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((row) => row.name));
+    const missing = requiredTables.filter((table) => !tableNames.has(table));
+    if (missing.length) throw new Error("This backup is not compatible with this POS version. Missing tables: " + missing.join(", "));
+
+    sourceSchemaVersion = source.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()?.version ?? 0;
+    const currentSchemaVersion = db.prepare("SELECT MAX(version) AS version FROM schema_migrations").get()?.version ?? 0;
+    if (sourceSchemaVersion !== currentSchemaVersion) {
+      throw new Error("Backup schema version " + sourceSchemaVersion + " does not match this application version " + currentSchemaVersion + ".");
+    }
+
+    const storedDatasets = source.prepare("SELECT dataset_key, dataset_json FROM pos_datasets").all();
+    const storedByKey = new Map(storedDatasets.map((row) => [row.dataset_key, row.dataset_json]));
+    const missingDatasets = allowedDatasets.filter((key) => !storedByKey.has(key));
+    if (missingDatasets.length) {
+      throw new Error("The backup is incomplete. Missing POS datasets: " + missingDatasets.join(", "));
+    }
+    expectedCounts = {};
+    for (const key of allowedDatasets) {
+      let records;
+      try {
+        records = JSON.parse(storedByKey.get(key));
+      } catch {
+        throw new Error("The backup contains invalid JSON for dataset: " + key);
+      }
+      if (!Array.isArray(records)) throw new Error("The backup contains an invalid dataset: " + key);
+      expectedCounts[key] = records.length;
+    }
+    const foreignKeyIssues = source.prepare("PRAGMA foreign_key_check").all();
+    if (foreignKeyIssues.length) throw new Error("The selected backup contains foreign-key integrity errors.");
+  } finally {
+    source.close();
+  }
+
+  const backupDirectory = path.join(dataDirectory, "Backups");
+  fs.mkdirSync(backupDirectory, { recursive: true });
+  const safetyBackupPath = path.join(backupDirectory, "PRE-RESTORE-" + new Date().toISOString().replace(/[:.]/g, "-") + ".sqlite");
+  await db.backup(safetyBackupPath);
+
+  const tablesInDeleteOrder = [
+    "sale_items", "return_items", "returns", "sales", "inventory_movements",
+    "expenses", "customers", "products", "pos_datasets", "app_settings", "schema_migrations"
+  ];
+  const tablesInInsertOrder = [
+    "schema_migrations", "app_settings", "products", "customers", "sales",
+    "sale_items", "inventory_movements", "returns", "return_items",
+    "expenses", "pos_datasets"
+  ];
+
+  db.prepare("ATTACH DATABASE ? AS restore_source").run(resolvedBackupPath);
+  try {
+    for (const table of requiredTables) {
+      const targetColumns = db.pragma("table_info('" + table + "')").map((column) => column.name);
+      const sourceColumns = db.prepare("PRAGMA restore_source.table_info('" + table + "')").all().map((column) => column.name);
+      if (targetColumns.length !== sourceColumns.length || targetColumns.some((column, index) => column !== sourceColumns[index])) {
+        throw new Error("Backup table structure is incompatible: " + table);
+      }
+    }
+
+    const restoreTransaction = db.transaction(() => {
+      for (const table of tablesInDeleteOrder) db.exec("DELETE FROM main." + table);
+      for (const table of tablesInInsertOrder) db.exec("INSERT INTO main." + table + " SELECT * FROM restore_source." + table);
+    });
+    restoreTransaction();
+  } finally {
+    db.exec("DETACH DATABASE restore_source");
+  }
+
+  const integrityAfterRestore = db.pragma("integrity_check", { simple: true });
+  const foreignKeyIssuesAfterRestore = db.prepare("PRAGMA foreign_key_check").all();
+  if (integrityAfterRestore !== "ok" || foreignKeyIssuesAfterRestore.length) {
+    throw new Error("Restore completed but post-restore integrity verification failed. The pre-restore backup is preserved at " + safetyBackupPath);
+  }
+
+  const datasets = readPosData();
+  const actualCounts = Object.fromEntries(allowedDatasets.map((key) => [key, datasets[key].length]));
+  for (const key of allowedDatasets) {
+    if (actualCounts[key] !== expectedCounts[key]) {
+      throw new Error("Post-restore record verification failed for " + key + ". The pre-restore backup is preserved at " + safetyBackupPath);
+    }
+  }
+  return { counts: actualCounts, safetyBackupPath, schemaVersion: sourceSchemaVersion };
+}
+
 export const databaseInfo = {
   path: databasePath,
   journalMode: db.pragma("journal_mode", { simple: true }),
